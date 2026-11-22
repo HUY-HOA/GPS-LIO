@@ -10,6 +10,7 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,6 +25,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -77,6 +79,7 @@ private const val TAB_GEOFENCES = 4
 private const val TAB_GROUPS = 5
 private const val TAB_ADMIN = 6
 private const val TAB_MORE = 7
+private const val TAB_SETTINGS = 8
 
 private const val UI_PREFERENCES = "gps_lio_ui_preferences"
 private const val KEY_MAP_THEME = "map_theme"
@@ -122,6 +125,14 @@ fun GpsLioApp() {
     val tracking by TrackingState.isTracking.collectAsState()
     val lastFix by TrackingState.lastFix.collectAsState()
     val status by TrackingState.status.collectAsState()
+
+    LaunchedEffect(message) {
+        val shownMessage = message
+        if (shownMessage.isNotBlank()) {
+            delay(4_500)
+            if (message == shownMessage) message = ""
+        }
+    }
 
     LaunchedEffect(loggedUser) {
         if (loggedUser != null) {
@@ -291,7 +302,8 @@ fun GpsLioApp() {
                             val activeTab = if (
                                 selectedTab == TAB_GEOFENCES ||
                                 selectedTab == TAB_GROUPS ||
-                                selectedTab == TAB_ADMIN
+                                selectedTab == TAB_ADMIN ||
+                                selectedTab == TAB_SETTINGS
                             ) TAB_MORE else selectedTab
                             tabs.forEachIndexed { index, item ->
                                 NavigationBarItem(
@@ -314,26 +326,30 @@ fun GpsLioApp() {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("GPS-LIO", style = MaterialTheme.typography.titleLarge)
+                                val pageTitle = when (selectedTab) {
+                                    TAB_MAP -> "Bản đồ"
+                                    TAB_DEVICES -> "Thiết bị"
+                                    TAB_SHARES -> "Chia sẻ vị trí"
+                                    TAB_HISTORY -> "Lịch sử di chuyển"
+                                    TAB_GEOFENCES -> "Vùng cảnh báo"
+                                    TAB_GROUPS -> "Nhóm"
+                                    TAB_ADMIN -> "Quản trị"
+                                    TAB_SETTINGS -> "Cài đặt"
+                                    else -> "Tiện ích"
+                                }
+                                Text(pageTitle, style = MaterialTheme.typography.titleLarge)
                                 Text(
                                     loggedUser?.optString("email").orEmpty(),
                                     style = MaterialTheme.typography.bodySmall
                                 )
                             }
-                            TextButton(
-                                onClick = {
-                                    LocationTrackingService.stop(context)
-                                    SessionStore.clear(context)
-                                    loggedUser = null
-                                    message = "Bạn đã đăng xuất"
-                                }
-                            ) {
-                                Text("Thoát")
+                            TextButton(onClick = { selectedTab = TAB_SETTINGS }) {
+                                Text("Cài đặt")
                             }
                         }
 
@@ -354,11 +370,6 @@ fun GpsLioApp() {
                             when (selectedTab) {
                                 TAB_MAP -> MapScreen(
                                     mapDarkMode = mapDarkMode,
-                                    mapThemeMode = mapThemeMode,
-                                    onMapThemeChange = { selectedMode ->
-                                        mapThemeMode = selectedMode
-                                        uiPreferences.edit().putString(KEY_MAP_THEME, selectedMode).apply()
-                                    },
                                     tracking = tracking,
                                     lastFix = lastFix,
                                     remotePoints = livePoints,
@@ -623,7 +634,23 @@ fun GpsLioApp() {
                                     isAdmin = loggedUser?.optString("role") == "admin",
                                     onOpenGeofences = { selectedTab = TAB_GEOFENCES },
                                     onOpenGroups = { selectedTab = TAB_GROUPS },
-                                    onOpenAdmin = { selectedTab = TAB_ADMIN }
+                                    onOpenAdmin = { selectedTab = TAB_ADMIN },
+                                    onOpenSettings = { selectedTab = TAB_SETTINGS }
+                                )
+                                TAB_SETTINGS -> SettingsScreen(
+                                    email = loggedUser?.optString("email").orEmpty(),
+                                    mapThemeMode = mapThemeMode,
+                                    onMapThemeChange = { selectedMode ->
+                                        mapThemeMode = selectedMode
+                                        uiPreferences.edit().putString(KEY_MAP_THEME, selectedMode).apply()
+                                    },
+                                    onSignOut = {
+                                        LocationTrackingService.stop(context)
+                                        SessionStore.clear(context)
+                                        loggedUser = null
+                                        selectedTab = TAB_MAP
+                                        message = "Đã đăng xuất"
+                                    }
                                 )
                             }
                         }
@@ -672,8 +699,6 @@ private fun LoginScreen(
 @Composable
 private fun MapScreen(
     mapDarkMode: Boolean,
-    mapThemeMode: String,
-    onMapThemeChange: (String) -> Unit,
     tracking: Boolean,
     lastFix: com.huyhoa.gpslio.location.LocationFix?,
     remotePoints: List<RemoteMapPoint>,
@@ -682,40 +707,32 @@ private fun MapScreen(
     onStop: () -> Unit,
     onBackgroundPermission: () -> Unit
 ) {
+    var recenterRequest by remember { mutableStateOf(0) }
+    val accuracyLabel = when {
+        lastFix == null -> "Đang chờ vị trí GPS"
+        lastFix.accuracyMeters <= 20 -> "Độ chính xác tốt"
+        lastFix.accuracyMeters <= 50 -> "Độ chính xác trung bình"
+        else -> "Tín hiệu GPS yếu"
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
-        Text(
-            "Giao diện bản đồ",
-            modifier = Modifier.padding(start = 12.dp, top = 6.dp, bottom = 2.dp),
-            style = MaterialTheme.typography.labelMedium
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            FilterChip(
-                selected = mapThemeMode == MAP_THEME_SYSTEM,
-                onClick = { onMapThemeChange(MAP_THEME_SYSTEM) },
-                label = { Text("Hệ thống") }
-            )
-            FilterChip(
-                selected = mapThemeMode == MAP_THEME_LIGHT,
-                onClick = { onMapThemeChange(MAP_THEME_LIGHT) },
-                label = { Text("Sáng") }
-            )
-            FilterChip(
-                selected = mapThemeMode == MAP_THEME_DARK,
-                onClick = { onMapThemeChange(MAP_THEME_DARK) },
-                label = { Text("Tối") }
-            )
-        }
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             LibertyMap(
                 darkMode = mapDarkMode,
                 lastFix = lastFix,
                 remotePoints = remotePoints,
+                recenterRequest = recenterRequest,
                 modifier = Modifier.fillMaxSize()
             )
+
+            OutlinedButton(
+                onClick = { recenterRequest += 1 },
+                enabled = lastFix != null,
+                modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
+            ) {
+                Text("Về vị trí của tôi")
+            }
+
             Card(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -723,61 +740,55 @@ private fun MapScreen(
                     .padding(12.dp)
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
-                    Text(status, style = MaterialTheme.typography.titleMedium)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            if (tracking) "Đang theo dõi" else "Theo dõi đang tắt",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            if (tracking) "ĐANG BẬT" else "ĐANG TẮT",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (tracking) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Text(status, style = MaterialTheme.typography.bodySmall)
+                    Text(accuracyLabel, style = MaterialTheme.typography.bodySmall)
                     if (lastFix != null) {
                         Text(
-                            "Vĩ độ: " + lastFix.latitude + " · Kinh độ: " + lastFix.longitude,
+                            "Sai số khoảng " + lastFix.accuracyMeters.toInt() + " m",
                             style = MaterialTheme.typography.bodySmall
                         )
-                        Text(
-                            "Sai số GPS: " + lastFix.accuracyMeters + " m",
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    } else {
-                        Text("Chưa ghi nhận vị trí", style = MaterialTheme.typography.bodySmall)
                     }
-                    Spacer(Modifier.height(6.dp))
                     Text(
-                        "Bản đồ OpenFreeMap · Dữ liệu © OpenStreetMap contributors",
+                        "Thiết bị khác đang hiển thị: " + remotePoints.size,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                    Text(
+                        "Bản đồ OpenFreeMap · © OpenStreetMap",
                         style = MaterialTheme.typography.labelSmall
                     )
                 }
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+
+        Button(
+            onClick = if (tracking) onStop else onStart,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
-            Button(
-                onClick = onStart,
-                enabled = !tracking,
-                modifier = Modifier.weight(1f)
-            ) {
-                Text("Bật theo dõi")
-            }
-            Button(
-                onClick = onStop,
-                enabled = tracking,
-                modifier = Modifier.weight(1f)
-            ) {
-                Text("Dừng theo dõi")
-            }
+            Text(if (tracking) "Dừng theo dõi vị trí" else "Bắt đầu theo dõi vị trí")
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            Text(
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    "Để theo dõi khi khóa màn hình hoặc rời ứng dụng: mở Cài đặt > Quyền > Vị trí > chọn \"Cho phép mọi lúc\". Bạn cũng cần cho phép thông báo."
-                } else {
-                    "Để theo dõi khi ứng dụng ở nền, hãy cấp quyền vị trí nền trong Cài đặt ứng dụng."
-                },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
-                style = MaterialTheme.typography.bodySmall
-            )
-            OutlinedButton(
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !tracking) {
+            TextButton(
                 onClick = onBackgroundPermission,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+                modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)
             ) {
-                Text("Mở Cài đặt quyền vị trí nền")
+                Text("Kiểm tra quyền vị trí nền")
             }
         }
     }
@@ -800,6 +811,9 @@ private fun DevicesScreen(
             Button(onClick = onSync) { Text("Đồng bộ ngay") }
         }
         Spacer(Modifier.height(8.dp))
+        if (devices.isEmpty()) {
+            Text("Chưa có thiết bị nào được đăng ký. Thiết bị này sẽ xuất hiện sau khi hoàn tất đăng nhập và đồng bộ.", style = MaterialTheme.typography.bodySmall)
+        }
         LazyColumn {
             items(devices) { device ->
                 Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
@@ -862,6 +876,9 @@ private fun SharesScreen(
             Text("Gửi lời mời chia sẻ")
         }
         Spacer(Modifier.height(10.dp))
+        if (shares.isEmpty()) {
+            Text("Chưa có lời mời chia sẻ. Khi có lời mời mới, nội dung sẽ xuất hiện tại đây.", style = MaterialTheme.typography.bodySmall)
+        }
         LazyColumn {
             items(shares) { share ->
                 val id = share.optString("id")
@@ -899,50 +916,133 @@ private fun SharesScreen(
 
 
 @Composable
+private fun SettingsScreen(
+    email: String,
+    mapThemeMode: String,
+    onMapThemeChange: (String) -> Unit,
+    onSignOut: () -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Giao diện bản đồ", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Chọn cách hiển thị bản đồ. Nền ứng dụng vẫn luôn màu đen.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(
+                            selected = mapThemeMode == MAP_THEME_SYSTEM,
+                            onClick = { onMapThemeChange(MAP_THEME_SYSTEM) },
+                            label = { Text("Hệ thống") }
+                        )
+                        FilterChip(
+                            selected = mapThemeMode == MAP_THEME_LIGHT,
+                            onClick = { onMapThemeChange(MAP_THEME_LIGHT) },
+                            label = { Text("Sáng") }
+                        )
+                        FilterChip(
+                            selected = mapThemeMode == MAP_THEME_DARK,
+                            onClick = { onMapThemeChange(MAP_THEME_DARK) },
+                            label = { Text("Tối") }
+                        )
+                    }
+                    Text(
+                        when (mapThemeMode) {
+                            MAP_THEME_LIGHT -> "Đang dùng bản đồ sáng."
+                            MAP_THEME_DARK -> "Đang dùng bản đồ tối."
+                            else -> "Bản đồ tự đổi theo giao diện điện thoại."
+                        },
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+            }
+        }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Tài khoản", style = MaterialTheme.typography.titleMedium)
+                    Text(email, style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "GPS-LIO không tự bật theo dõi khi bạn chưa chủ động cho phép.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    HorizontalDivider()
+                    TextButton(onClick = onSignOut) {
+                        Text("Đăng xuất")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun MoreScreen(
     isAdmin: Boolean,
     onOpenGeofences: () -> Unit,
     onOpenGroups: () -> Unit,
-    onOpenAdmin: () -> Unit
+    onOpenAdmin: () -> Unit,
+    onOpenSettings: () -> Unit
 ) {
-    Column(
-        modifier = Modifier.fillMaxSize().padding(16.dp),
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text("Khác", style = MaterialTheme.typography.titleLarge)
-        Text(
-            "Các công cụ quản lý bổ sung của GPS-LIO.",
-            style = MaterialTheme.typography.bodySmall
-        )
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp)) {
-                Text("Vùng cảnh báo", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "Tạo vùng quanh vị trí và nhận cảnh báo khi thiết bị đi vào hoặc rời vùng.",
-                    style = MaterialTheme.typography.bodySmall
-                )
-                OutlinedButton(onClick = onOpenGeofences) { Text("Mở vùng cảnh báo") }
+        item {
+            Text("Tiện ích", style = MaterialTheme.typography.titleLarge)
+            Text(
+                "Các chức năng bổ sung được sắp xếp tại đây.",
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp)) {
+                    Text("Cài đặt", style = MaterialTheme.typography.titleMedium)
+                    Text("Giao diện bản đồ và tài khoản.", style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(onClick = onOpenSettings) { Text("Mở cài đặt") }
+                }
             }
         }
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp)) {
-                Text("Nhóm", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "Gom thành viên và thiết bị. Quyền xem vị trí vẫn cần chia sẻ riêng.",
-                    style = MaterialTheme.typography.bodySmall
-                )
-                OutlinedButton(onClick = onOpenGroups) { Text("Mở quản lý nhóm") }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp)) {
+                    Text("Vùng cảnh báo", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Tạo vùng và nhận cảnh báo khi thiết bị đi vào hoặc rời vùng.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    OutlinedButton(onClick = onOpenGeofences) { Text("Mở vùng cảnh báo") }
+                }
+            }
+        }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp)) {
+                    Text("Nhóm", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Gom thiết bị và thành viên. Quyền xem vị trí vẫn cần chia sẻ riêng.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    OutlinedButton(onClick = onOpenGroups) { Text("Mở quản lý nhóm") }
+                }
             }
         }
         if (isAdmin) {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp)) {
-                    Text("Quản trị", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "Xem danh sách tài khoản và thiết bị.",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    OutlinedButton(onClick = onOpenAdmin) { Text("Mở quản trị") }
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp)) {
+                        Text("Quản trị", style = MaterialTheme.typography.titleMedium)
+                        Text("Xem danh sách tài khoản và thiết bị.", style = MaterialTheme.typography.bodySmall)
+                        OutlinedButton(onClick = onOpenAdmin) { Text("Mở quản trị") }
+                    }
                 }
             }
         }
@@ -1163,6 +1263,9 @@ private fun HistoryScreen(
                     }
                 }
             }
+        }
+        if (history.isEmpty()) {
+            Text("Chưa có dữ liệu lịch sử cho thiết bị này.", style = MaterialTheme.typography.bodySmall)
         }
         LazyColumn(modifier = Modifier.weight(1f)) {
             items(history) { point ->
