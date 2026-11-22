@@ -42,6 +42,22 @@ interface LocationInput {
   capturedAt: number;
 }
 
+interface GeofenceRow {
+  id: string;
+  device_id: string;
+  owner_user_id: string;
+  name: string;
+  latitude: number;
+  longitude: number;
+  radius_meters: number;
+}
+
+interface GeofenceStateRow {
+  is_inside: number;
+  last_captured_at: number;
+  last_location_id: string;
+}
+
 const GOOGLE_JWKS = createRemoteJWKSet(
   new URL("https://www.googleapis.com/oauth2/v3/certs")
 );
@@ -91,6 +107,23 @@ function validCoordinate(latitude: unknown, longitude: unknown): boolean {
     Number.isFinite(longitude) &&
     longitude >= -180 &&
     longitude <= 180;
+}
+
+function distanceMeters(
+  latitudeA: number,
+  longitudeA: number,
+  latitudeB: number,
+  longitudeB: number
+): number {
+  const earthRadius = 6_371_000;
+  const toRadians = (degrees: number) => degrees * Math.PI / 180;
+  const latitudeDelta = toRadians(latitudeB - latitudeA);
+  const longitudeDelta = toRadians(longitudeB - longitudeA);
+  const a = Math.sin(latitudeDelta / 2) ** 2 +
+    Math.cos(toRadians(latitudeA)) *
+    Math.cos(toRadians(latitudeB)) *
+    Math.sin(longitudeDelta / 2) ** 2;
+  return 2 * earthRadius * Math.asin(Math.sqrt(Math.min(1, Math.max(0, a))));
 }
 
 async function authenticate(request: Request, env: Env): Promise<AuthUser | null> {
@@ -227,6 +260,170 @@ async function notifyUser(
     JSON.stringify(payload),
     Date.now()
   ).run();
+}
+
+
+async function evaluateGeofenceTransitions(
+  env: Env,
+  deviceId: string,
+  points: LocationInput[]
+): Promise<void> {
+  if (points.length === 0) return;
+
+  const fenceResult = await env.DB.prepare(
+    "SELECT id, device_id, owner_user_id, name, latitude, longitude, radius_meters " +
+    "FROM geofences WHERE device_id = ? AND enabled = 1 ORDER BY created_at ASC LIMIT 50"
+  ).bind(deviceId).all<GeofenceRow>();
+  const fences = fenceResult.results;
+  if (fences.length === 0) return;
+
+  const recipientsResult = await env.DB.prepare(
+    "SELECT recipient_user_id FROM shares " +
+    "WHERE device_id = ? AND status = 'accepted' AND can_live = 1"
+  ).bind(deviceId).all<{ recipient_user_id: string }>();
+  const recipientIds = [
+    ...new Set(recipientsResult.results.map((row) => row.recipient_user_id))
+  ];
+
+  const sortedPoints = [...points].sort((a, b) =>
+    a.capturedAt === b.capturedAt
+      ? a.id.localeCompare(b.id)
+      : a.capturedAt - b.capturedAt
+  );
+
+  const batchStatements: D1PreparedStatement[] = [];
+  const pendingEvents: Array<{
+    statementIndex: number;
+    fence: GeofenceRow;
+    point: LocationInput;
+    type: "entered" | "exited";
+    distance: number;
+  }> = [];
+
+  for (const fence of fences) {
+    const previous = await env.DB.prepare(
+      "SELECT is_inside, last_captured_at, last_location_id " +
+      "FROM geofence_states WHERE geofence_id = ?"
+    ).bind(fence.id).first<GeofenceStateRow>();
+
+    let state: GeofenceStateRow | null = previous
+      ? { ...previous }
+      : null;
+
+    for (const point of sortedPoints) {
+      if (state && (
+        point.capturedAt < state.last_captured_at ||
+        (point.capturedAt === state.last_captured_at &&
+          point.id.localeCompare(state.last_location_id) <= 0)
+      )) {
+        continue;
+      }
+
+      const distance = distanceMeters(
+        point.latitude,
+        point.longitude,
+        fence.latitude,
+        fence.longitude
+      );
+      const isInside = distance <= fence.radius_meters;
+      const priorInside = state ? state.is_inside === 1 : null;
+
+      if (priorInside !== null && priorInside !== isInside) {
+        const eventType = isInside ? "entered" : "exited";
+        const statementIndex = batchStatements.length;
+        batchStatements.push(
+          env.DB.prepare(
+            "INSERT OR IGNORE INTO geofence_events " +
+            "(id, geofence_id, device_id, location_id, event_type, distance_meters, captured_at, created_at) " +
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+          ).bind(
+            crypto.randomUUID(),
+            fence.id,
+            deviceId,
+            point.id,
+            eventType,
+            distance,
+            Math.trunc(point.capturedAt),
+            Date.now()
+          )
+        );
+        pendingEvents.push({
+          statementIndex,
+          fence,
+          point,
+          type: eventType,
+          distance
+        });
+      }
+
+      state = {
+        is_inside: isInside ? 1 : 0,
+        last_captured_at: Math.trunc(point.capturedAt),
+        last_location_id: point.id
+      };
+    }
+
+    if (state) {
+      batchStatements.push(
+        env.DB.prepare(
+          "INSERT INTO geofence_states " +
+          "(geofence_id, is_inside, last_captured_at, last_location_id, updated_at) " +
+          "VALUES (?, ?, ?, ?, ?) " +
+          "ON CONFLICT(geofence_id) DO UPDATE SET " +
+          "is_inside = excluded.is_inside, " +
+          "last_captured_at = excluded.last_captured_at, " +
+          "last_location_id = excluded.last_location_id, " +
+          "updated_at = excluded.updated_at"
+        ).bind(
+          fence.id,
+          state.is_inside,
+          state.last_captured_at,
+          state.last_location_id,
+          Date.now()
+        )
+      );
+    }
+  }
+
+  if (batchStatements.length === 0) return;
+  const results = await env.DB.batch(batchStatements);
+
+  for (const event of pendingEvents) {
+    if ((results[event.statementIndex]?.meta.changes ?? 0) < 1) continue;
+
+    const entered = event.type === "entered";
+    const title = entered ? "Thiết bị đã vào vùng" : "Thiết bị đã ra khỏi vùng";
+    const message = "Thiết bị " + deviceId +
+      (entered ? " đã đi vào " : " đã rời khỏi ") + event.fence.name;
+    const payload = {
+      deviceId,
+      geofenceId: event.fence.id,
+      locationId: event.point.id,
+      eventType: event.type,
+      distanceMeters: Math.round(event.distance),
+      capturedAt: event.point.capturedAt
+    };
+
+    await notifyUser(
+      env,
+      event.fence.owner_user_id,
+      "geofence_" + event.type,
+      title,
+      message,
+      payload
+    );
+
+    for (const recipientId of recipientIds) {
+      await notifyUser(
+        env,
+        recipientId,
+        "geofence_" + event.type,
+        title,
+        message,
+        payload
+      );
+    }
+  }
 }
 
 async function notifyOfflineDevices(env: Env): Promise<void> {
@@ -639,6 +836,7 @@ async function handleLocationRoutes(
 
     if (statements.length === 0) return failure(request, env, "Không có điểm vị trí hợp lệ");
     await env.DB.batch(statements);
+    await evaluateGeofenceTransitions(env, deviceId, accepted);
     const deviceStatus = await env.DB.prepare(
       "SELECT owner_user_id, name, offline_alert_at FROM devices WHERE id = ?"
     ).bind(deviceId).first<{
