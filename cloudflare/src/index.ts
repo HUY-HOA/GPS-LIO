@@ -339,12 +339,13 @@ async function handleGroups(
   if (url.pathname === "/groups" && request.method === "GET") {
     const result = await env.DB.prepare(
       "SELECT DISTINCT g.id, g.name, g.owner_user_id, g.created_at, " +
-      "(SELECT COUNT(*) FROM group_members gm WHERE gm.group_id = g.id AND gm.status = 'accepted') AS member_count, " +
+      "COALESCE(gm.status, 'owner') AS my_status, " +
+      "(SELECT COUNT(*) FROM group_members gm2 WHERE gm2.group_id = g.id AND gm2.status = 'accepted') AS member_count, " +
       "(SELECT COUNT(*) FROM group_devices gd WHERE gd.group_id = g.id) AS device_count " +
-      "FROM groups g LEFT JOIN group_members gm ON gm.group_id = g.id " +
-      "WHERE g.owner_user_id = ? OR (gm.user_id = ? AND gm.status = 'accepted') " +
+      "FROM groups g LEFT JOIN group_members gm ON gm.group_id = g.id AND gm.user_id = ? " +
+      "WHERE g.owner_user_id = ? OR gm.user_id = ? " +
       "ORDER BY g.created_at DESC"
-    ).bind(user.id, user.id).all();
+    ).bind(user.id, user.id, user.id).all();
     return response(request, env, { groups: result.results });
   }
 
