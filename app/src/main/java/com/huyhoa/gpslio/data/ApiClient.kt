@@ -195,11 +195,24 @@ object ApiClient {
         for (index in 0 until result.length()) {
             val item = result.optJSONObject(index) ?: continue
             val id = item.optString("id")
+            val payload = runCatching {
+                JSONObject(item.optString("payload_json", "{}"))
+            }.getOrElse {
+                JSONObject()
+            }
+            val geofenceId = payload.optString("geofenceId")
+            val locationId = payload.optString("locationId")
+            val dedupeKey = if (geofenceId.isNotBlank() && locationId.isNotBlank()) {
+                "geofence:" + geofenceId + ":" + locationId
+            } else {
+                null
+            }
             val displayed = EventNotificationHelper.show(
                 context,
                 id,
                 item.optString("title", "GPS-LIO"),
-                item.optString("body")
+                item.optString("body"),
+                dedupeKey
             )
             if (displayed && id.isNotBlank()) {
                 request(
