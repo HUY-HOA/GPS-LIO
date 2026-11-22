@@ -15,8 +15,12 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.huyhoa.gpslio.location.LocationFix
 import org.maplibre.android.MapLibre
+import org.maplibre.android.annotations.Marker
+import org.maplibre.android.annotations.MarkerOptions
 import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
@@ -27,12 +31,15 @@ private const val DARK_STYLE_URL = "https://tiles.openfreemap.org/styles/dark"
 @Composable
 fun LibertyMap(
     darkMode: Boolean,
+    lastFix: LocationFix?,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val mapView = remember(context) { createMapView(context) }
     var mapInstance by remember { mutableStateOf<MapLibreMap?>(null) }
+    var userMarker by remember { mutableStateOf<Marker?>(null) }
+    var firstFixHandled by remember { mutableStateOf(false) }
 
     AndroidView(
         factory = {
@@ -40,21 +47,37 @@ fun LibertyMap(
                 getMapAsync { map ->
                     mapInstance = map
                     map.cameraPosition = CameraPosition.Builder()
-                        .target(LatLng(10.8231, 106.6297))
-                        .zoom(11.0)
+                        .target(LatLng(20.0, 0.0))
+                        .zoom(1.5)
                         .build()
                     map.setStyle(styleUrl(darkMode))
                 }
             }
         },
-        modifier = modifier,
-        update = {
-            // Style updates are handled by LaunchedEffect below.
-        }
+        modifier = modifier
     )
 
     LaunchedEffect(darkMode, mapInstance) {
         mapInstance?.setStyle(styleUrl(darkMode))
+    }
+
+    LaunchedEffect(lastFix, mapInstance) {
+        val fix = lastFix ?: return@LaunchedEffect
+        val map = mapInstance ?: return@LaunchedEffect
+        val point = LatLng(fix.latitude, fix.longitude)
+
+        userMarker?.let { map.removeMarker(it) }
+        userMarker = map.addMarker(
+            MarkerOptions()
+                .position(point)
+                .title("Vị trí thiết bị này")
+                .snippet("Sai số ước tính: " + fix.accuracyMeters + " m")
+        )
+
+        if (!firstFixHandled) {
+            map.animateCamera(CameraUpdateFactory.newLatLngZoom(point, 16.0))
+            firstFixHandled = true
+        }
     }
 
     DisposableEffect(lifecycleOwner, mapView) {

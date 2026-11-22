@@ -19,6 +19,9 @@ import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.huyhoa.gpslio.MainActivity
+import com.huyhoa.gpslio.data.LocationQueueDb
+import com.huyhoa.gpslio.data.SyncScheduler
+import java.util.UUID
 
 class LocationTrackingService : Service(), LocationListener {
 
@@ -33,11 +36,16 @@ class LocationTrackingService : Service(), LocationListener {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
-            ACTION_STOP -> stopTracking()
-            else -> startTracking()
+        return when (intent?.action) {
+            ACTION_STOP -> {
+                stopTracking()
+                START_NOT_STICKY
+            }
+            else -> {
+                startTracking()
+                START_STICKY
+            }
         }
-        return START_NOT_STICKY
     }
 
     private fun startTracking() {
@@ -123,14 +131,16 @@ class LocationTrackingService : Service(), LocationListener {
         lastAcceptedLocation = Location(location)
         lastAcceptedAtMillis = now
 
-        TrackingState.updateLocation(
-            LocationFix(
+        val fix = LocationFix(
+                id = UUID.randomUUID().toString(),
                 latitude = location.latitude,
                 longitude = location.longitude,
                 accuracyMeters = if (location.hasAccuracy()) location.accuracy else -1f,
                 capturedAtMillis = location.time
             )
-        )
+        TrackingState.updateLocation(fix)
+        LocationQueueDb.get(this).enqueue(fix)
+        SyncScheduler.enqueue(this)
     }
 
     override fun onProviderDisabled(provider: String) {

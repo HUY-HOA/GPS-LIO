@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 data class LocationFix(
+    val id: String,
     val latitude: Double,
     val longitude: Double,
     val accuracyMeters: Float,
