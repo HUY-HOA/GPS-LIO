@@ -19,9 +19,31 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AdminPanelSettings
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Devices
+import androidx.compose.material.icons.outlined.GpsFixed
+import androidx.compose.material.icons.outlined.Group
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.Logout
+import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.MyLocation
+import androidx.compose.material.icons.outlined.Place
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
@@ -293,11 +315,11 @@ fun GpsLioApp() {
                     bottomBar = {
                         NavigationBar(containerColor = Color.Black) {
                             val tabs = listOf(
-                                "Bản đồ" to "⌖",
-                                "Thiết bị" to "▣",
-                                "Chia sẻ" to "⇄",
-                                "Lịch sử" to "◷",
-                                "Khác" to "⋯"
+                                Triple("Bản đồ", Icons.Outlined.Map, TAB_MAP),
+                                Triple("Thiết bị", Icons.Outlined.Devices, TAB_DEVICES),
+                                Triple("Chia sẻ", Icons.Outlined.Share, TAB_SHARES),
+                                Triple("Lịch sử", Icons.Outlined.History, TAB_HISTORY),
+                                Triple("Khác", Icons.Outlined.MoreHoriz, TAB_MORE)
                             )
                             val activeTab = if (
                                 selectedTab == TAB_GEOFENCES ||
@@ -305,13 +327,16 @@ fun GpsLioApp() {
                                 selectedTab == TAB_ADMIN ||
                                 selectedTab == TAB_SETTINGS
                             ) TAB_MORE else selectedTab
-                            tabs.forEachIndexed { index, item ->
+                            tabs.forEach { item ->
                                 NavigationBarItem(
-                                    selected = activeTab == index,
-                                    onClick = {
-                                        selectedTab = if (index == 4) TAB_MORE else index
+                                    selected = activeTab == item.third,
+                                    onClick = { selectedTab = item.third },
+                                    icon = {
+                                        Icon(
+                                            imageVector = item.second,
+                                            contentDescription = item.first
+                                        )
                                     },
-                                    icon = { Text(item.second) },
                                     label = { Text(item.first) }
                                 )
                             }
@@ -348,8 +373,8 @@ fun GpsLioApp() {
                                     style = MaterialTheme.typography.bodySmall
                                 )
                             }
-                            TextButton(onClick = { selectedTab = TAB_SETTINGS }) {
-                                Text("Cài đặt")
+                            IconButton(onClick = { selectedTab = TAB_SETTINGS }) {
+                                Icon(Icons.Outlined.Settings, contentDescription = "Cài đặt")
                             }
                         }
 
@@ -730,6 +755,8 @@ private fun MapScreen(
                 enabled = lastFix != null,
                 modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
             ) {
+                Icon(Icons.Outlined.MyLocation, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
                 Text("Về vị trí của tôi")
             }
 
@@ -745,10 +772,17 @@ private fun MapScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            if (tracking) "Đang theo dõi" else "Theo dõi đang tắt",
-                            style = MaterialTheme.typography.titleMedium
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                if (tracking) Icons.Outlined.GpsFixed else Icons.Outlined.LocationOn,
+                                contentDescription = null
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                if (tracking) "Đang theo dõi" else "Theo dõi đang tắt",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                        }
                         Text(
                             if (tracking) "ĐANG BẬT" else "ĐANG TẮT",
                             style = MaterialTheme.typography.labelSmall,
@@ -780,6 +814,11 @@ private fun MapScreen(
             onClick = if (tracking) onStop else onStart,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
+            Icon(
+                if (tracking) Icons.Outlined.LocationOn else Icons.Outlined.GpsFixed,
+                contentDescription = null
+            )
+            Spacer(Modifier.width(8.dp))
             Text(if (tracking) "Dừng theo dõi vị trí" else "Bắt đầu theo dõi vị trí")
         }
 
@@ -788,6 +827,8 @@ private fun MapScreen(
                 onClick = onBackgroundPermission,
                 modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)
             ) {
+                Icon(Icons.Outlined.Settings, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
                 Text("Kiểm tra quyền vị trí nền")
             }
         }
@@ -803,12 +844,24 @@ private fun DevicesScreen(
     onSync: () -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-        Text("Thiết bị đã đăng ký", style = MaterialTheme.typography.titleLarge)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Devices, contentDescription = null)
+            Spacer(Modifier.width(10.dp))
+            Text("Thiết bị đã đăng ký", style = MaterialTheme.typography.titleLarge)
+        }
         Text("Mã thiết bị này: " + ownId, style = MaterialTheme.typography.bodySmall)
         Text("Vị trí đang chờ đồng bộ: " + pendingCount, style = MaterialTheme.typography.bodyMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onRefresh) { Text("Tải lại") }
-            Button(onClick = onSync) { Text("Đồng bộ ngay") }
+            OutlinedButton(onClick = onRefresh) {
+                Icon(Icons.Outlined.Refresh, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text("Tải lại")
+            }
+            Button(onClick = onSync) {
+                Icon(Icons.Outlined.Sync, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text("Đồng bộ ngay")
+            }
         }
         Spacer(Modifier.height(8.dp))
         if (devices.isEmpty()) {
@@ -818,7 +871,11 @@ private fun DevicesScreen(
             items(devices) { device ->
                 Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                     Column(Modifier.padding(12.dp)) {
-                        Text(device.optString("name"), style = MaterialTheme.typography.titleMedium)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Outlined.LocationOn, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(device.optString("name"), style = MaterialTheme.typography.titleMedium)
+                        }
                         Text("Mã: " + device.optString("id"), style = MaterialTheme.typography.bodySmall)
                         Text("Chủ sở hữu: " + device.optString("owner_user_id"), style = MaterialTheme.typography.bodySmall)
                         Text("Lần cuối kết nối: " + device.optLong("last_seen_at"), style = MaterialTheme.typography.bodySmall)
@@ -844,7 +901,11 @@ private fun SharesScreen(
         mutableStateOf(devices.firstOrNull()?.optString("id").orEmpty())
     }
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-        Text("Chia sẻ vị trí", style = MaterialTheme.typography.titleLarge)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Share, contentDescription = null)
+            Spacer(Modifier.width(10.dp))
+            Text("Chia sẻ vị trí", style = MaterialTheme.typography.titleLarge)
+        }
         Text(
             "Nhập email đã đăng ký GPS-LIO. Người nhận phải tự chấp nhận lời mời. Chủ thiết bị có thể thu hồi quyền bất cứ lúc nào.",
             style = MaterialTheme.typography.bodySmall
@@ -873,6 +934,8 @@ private fun SharesScreen(
             enabled = selectedDeviceId.isNotBlank() && email.contains("@") && !busy,
             modifier = Modifier.fillMaxWidth()
         ) {
+            Icon(Icons.Outlined.Share, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
             Text("Gửi lời mời chia sẻ")
         }
         Spacer(Modifier.height(10.dp))
@@ -901,9 +964,15 @@ private fun SharesScreen(
                             style = MaterialTheme.typography.bodySmall
                         )
                         if (pending && isRecipient) {
-                            Button(onClick = { onAccept(id) }) { Text("Chấp nhận") }
+                            Button(onClick = { onAccept(id) }) {
+                                Icon(Icons.Outlined.CheckCircle, contentDescription = null)
+                                Spacer(Modifier.width(6.dp))
+                                Text("Chấp nhận")
+                            }
                         } else if (share.optString("status") == "accepted" || pending) {
                             OutlinedButton(onClick = { onRevoke(id) }) {
+                                Icon(Icons.Outlined.Logout, contentDescription = null)
+                                Spacer(Modifier.width(6.dp))
                                 Text(if (isRecipient) "Ngừng nhận chia sẻ" else "Thu hồi chia sẻ")
                             }
                         }
@@ -930,7 +999,11 @@ private fun SettingsScreen(
         item {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Giao diện bản đồ", style = MaterialTheme.typography.titleMedium)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.Map, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Giao diện bản đồ", style = MaterialTheme.typography.titleMedium)
+                    }
                     Text(
                         "Chọn cách hiển thị bản đồ. Nền ứng dụng vẫn luôn màu đen.",
                         style = MaterialTheme.typography.bodySmall
@@ -966,7 +1039,11 @@ private fun SettingsScreen(
         item {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Tài khoản", style = MaterialTheme.typography.titleMedium)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.Group, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Tài khoản", style = MaterialTheme.typography.titleMedium)
+                    }
                     Text(email, style = MaterialTheme.typography.bodyMedium)
                     Text(
                         "GPS-LIO không tự bật theo dõi khi bạn chưa chủ động cho phép.",
@@ -974,6 +1051,8 @@ private fun SettingsScreen(
                     )
                     HorizontalDivider()
                     TextButton(onClick = onSignOut) {
+                        Icon(Icons.Outlined.Logout, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
                         Text("Đăng xuất")
                     }
                 }
@@ -1005,7 +1084,11 @@ private fun MoreScreen(
         item {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp)) {
-                    Text("Cài đặt", style = MaterialTheme.typography.titleMedium)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.Settings, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Cài đặt", style = MaterialTheme.typography.titleMedium)
+                    }
                     Text("Giao diện bản đồ và tài khoản.", style = MaterialTheme.typography.bodySmall)
                     OutlinedButton(onClick = onOpenSettings) { Text("Mở cài đặt") }
                 }
@@ -1014,7 +1097,11 @@ private fun MoreScreen(
         item {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp)) {
-                    Text("Vùng cảnh báo", style = MaterialTheme.typography.titleMedium)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.Place, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Vùng cảnh báo", style = MaterialTheme.typography.titleMedium)
+                    }
                     Text(
                         "Tạo vùng và nhận cảnh báo khi thiết bị đi vào hoặc rời vùng.",
                         style = MaterialTheme.typography.bodySmall
@@ -1026,7 +1113,11 @@ private fun MoreScreen(
         item {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp)) {
-                    Text("Nhóm", style = MaterialTheme.typography.titleMedium)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.Group, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Nhóm", style = MaterialTheme.typography.titleMedium)
+                    }
                     Text(
                         "Gom thiết bị và thành viên. Quyền xem vị trí vẫn cần chia sẻ riêng.",
                         style = MaterialTheme.typography.bodySmall
@@ -1039,7 +1130,11 @@ private fun MoreScreen(
             item {
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp)) {
-                        Text("Quản trị", style = MaterialTheme.typography.titleMedium)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Outlined.AdminPanelSettings, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Quản trị", style = MaterialTheme.typography.titleMedium)
+                        }
                         Text("Xem danh sách tài khoản và thiết bị.", style = MaterialTheme.typography.bodySmall)
                         OutlinedButton(onClick = onOpenAdmin) { Text("Mở quản trị") }
                     }
@@ -1069,7 +1164,11 @@ private fun GroupsScreen(
         mutableStateOf(devices.firstOrNull()?.optString("id").orEmpty())
     }
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-        Text("Nhóm", style = MaterialTheme.typography.titleLarge)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Group, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text("Nhóm", style = MaterialTheme.typography.titleLarge)
+        }
         Text(
             "Nhóm chỉ giúp gom thiết bị và thành viên. Muốn thành viên xem vị trí, chủ thiết bị vẫn phải gửi lời mời chia sẻ riêng.",
             style = MaterialTheme.typography.bodySmall
@@ -1172,9 +1271,17 @@ private fun AdminScreen(
     onRefresh: () -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-        Text("Quản trị hệ thống", style = MaterialTheme.typography.titleLarge)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.AdminPanelSettings, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text("Quản trị hệ thống", style = MaterialTheme.typography.titleLarge)
+        }
         Text("Danh sách tài khoản và thiết bị. Màn hình này chỉ hiển thị dữ liệu, chưa có thao tác khóa tài khoản.", style = MaterialTheme.typography.bodySmall)
-        OutlinedButton(onClick = onRefresh) { Text("Tải lại") }
+        OutlinedButton(onClick = onRefresh) {
+            Icon(Icons.Outlined.Refresh, contentDescription = null)
+            Spacer(Modifier.width(6.dp))
+            Text("Tải lại")
+        }
         Text("Tài khoản: " + users.size, style = MaterialTheme.typography.titleMedium)
         LazyColumn(modifier = Modifier.weight(1f)) {
             items(users) { user ->
@@ -1215,7 +1322,11 @@ private fun HistoryScreen(
 ) {
     var confirmDelete by remember(selectedDeviceId) { mutableStateOf(false) }
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-        Text("Lịch sử di chuyển", style = MaterialTheme.typography.titleLarge)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.History, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text("Lịch sử di chuyển", style = MaterialTheme.typography.titleLarge)
+        }
         Text("Chọn thiết bị mà bạn sở hữu hoặc được chủ thiết bị cho phép xem lịch sử.", style = MaterialTheme.typography.bodySmall)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(devices) { device ->
@@ -1236,6 +1347,8 @@ private fun HistoryScreen(
                     enabled = !busy && selectedDeviceId.isNotBlank(),
                     modifier = Modifier.fillMaxWidth()
                 ) {
+                    Icon(Icons.Outlined.Delete, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
                     Text("Xóa toàn bộ lịch sử thiết bị này")
                 }
             } else {
@@ -1317,7 +1430,11 @@ private fun GeofenceScreen(
     var name by remember { mutableStateOf("") }
     var radius by remember { mutableStateOf(200f) }
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-        Text("Vùng cảnh báo", style = MaterialTheme.typography.titleLarge)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Place, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text("Vùng cảnh báo", style = MaterialTheme.typography.titleLarge)
+        }
         Text(
             "Vùng mới được đặt quanh vị trí hiện tại của thiết bị này, bán kính mặc định 200 m.",
             style = MaterialTheme.typography.bodySmall
@@ -1341,6 +1458,8 @@ private fun GeofenceScreen(
             enabled = name.isNotBlank() && hasLocation && !busy,
             modifier = Modifier.fillMaxWidth()
         ) {
+            Icon(Icons.Outlined.Add, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
             Text("Tạo vùng quanh vị trí hiện tại")
         }
         Spacer(Modifier.height(8.dp))
@@ -1359,6 +1478,8 @@ private fun GeofenceScreen(
                             style = MaterialTheme.typography.bodySmall
                         )
                         TextButton(onClick = { onDelete(fence.optString("id")) }) {
+                            Icon(Icons.Outlined.Delete, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
                             Text("Xóa vùng")
                         }
                     }
