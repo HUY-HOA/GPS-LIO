@@ -685,11 +685,20 @@ private fun MapScreen(
             }
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            Text(
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    "Để theo dõi khi khóa màn hình hoặc rời ứng dụng: mở Cài đặt > Quyền > Vị trí > chọn \"Cho phép mọi lúc\". Bạn cũng cần cho phép thông báo."
+                } else {
+                    "Để theo dõi khi ứng dụng ở nền, hãy cấp quyền vị trí nền trong Cài đặt ứng dụng."
+                },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.bodySmall
+            )
             OutlinedButton(
                 onClick = onBackgroundPermission,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
             ) {
-                Text("Kiểm tra quyền vị trí trong nền trong Cài đặt")
+                Text("Mở Cài đặt quyền vị trí nền")
             }
         }
     }
