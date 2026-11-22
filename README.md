@@ -24,10 +24,10 @@ Giao diện, hướng dẫn quyền, lỗi, trạng thái theo dõi và thông b
 
 ## Kiến trúc dự kiến
 
-- Android: Kotlin, Jetpack Compose, MapLibre, SQLite cục bộ cho hàng đợi ngoại tuyến, foreground location service.
+- Android: Kotlin, Jetpack Compose, MapLibre, SQLite mã hóa hàng đợi GPS bằng Android Keystore, foreground location service.
 - API: Cloudflare Workers.
 - Dữ liệu chính: Cloudflare D1.
-- Cập nhật vị trí thiết bị được phép: API tổng hợp, làm mới khoảng 30 giây; Durable Objects/WebSocket đã có ở backend nhưng ứng dụng Android chưa nối WebSocket trực tiếp.
+- Cập nhật vị trí thiết bị được phép: API tổng hợp, làm mới khoảng 30 giây; Durable Objects/WebSocket đã có ở backend nhưng ứng dụng Android chưa nối WebSocket trực tiếp. Thông báo sự kiện được lấy khi WorkManager/đồng bộ chạy; không có push đánh thức app.
 - Lưu trữ tệp/xuất lịch sử: R2 khi cần.
 - CI: GitHub Actions. Không build APK cho đến khi có lệnh chính xác `BUILD APK`.
 
@@ -40,6 +40,6 @@ Giao diện, hướng dẫn quyền, lỗi, trạng thái theo dõi và thông b
 
 ## Trạng thái
 
-Đã có mã nguồn nền Android, API Cloudflare, migration D1 và các màn hình chính. Cloudflare CI đã kiểm tra TypeScript và Wrangler dry-run thành công; Android `:app:compileDebugKotlin` đã biên dịch thành công trên GitHub Actions (chỉ compile, không tạo APK). Worker chưa deploy, OAuth chưa cấu hình, chưa kiểm thử trên điện thoại thật và chưa phát hành APK. Dịch vụ bản đồ công cộng không có cam kết SLA hoặc dung lượng vô hạn.
+Đã có mã nguồn nền Android, API Cloudflare, migration D1 và các màn hình chính. Hàng đợi GPS cục bộ được mã hóa bằng Android Keystore; chủ thiết bị có thể xóa toàn bộ lịch sử từ màn hình Lịch sử; cảnh báo Geofence được chống hiển thị trùng giữa xử lý cục bộ và đồng bộ máy chủ. Cloudflare CI đã kiểm tra TypeScript và Wrangler dry-run thành công; Android Kotlin đã qua compile-only trên GitHub Actions tại các commit trước. Bản sửa gần nhất về xóa lịch sử đang chờ compile-only CI hoàn tất. Worker chưa deploy, OAuth chưa cấu hình, chưa kiểm thử trên điện thoại thật và chưa phát hành APK. Dịch vụ bản đồ công cộng không có cam kết SLA hoặc dung lượng vô hạn.
 
 Hướng dẫn cấu hình bằng tiếng Việt: [docs/HUONG_DAN_CAU_HINH_VI.md](docs/HUONG_DAN_CAU_HINH_VI.md).
