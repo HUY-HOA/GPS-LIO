@@ -168,6 +168,15 @@ object ApiClient {
                 .optJSONArray("locations") ?: JSONArray()
         }
 
+    suspend fun deleteHistory(context: Context, deviceId: String): JSONObject =
+        withContext(Dispatchers.IO) {
+            request(
+                context,
+                "/devices/" + encodePath(deviceId) + "/history",
+                "DELETE"
+            )
+        }
+
     suspend fun liveLocation(context: Context, deviceId: String): JSONObject =
         withContext(Dispatchers.IO) {
             request(
