@@ -118,7 +118,7 @@ fun GpsLioApp() {
                     message = "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."
                 } else {
                     message = "Đăng nhập được nhưng chưa đăng ký được thiết bị: " +
-                        (error.message ?: "Lỗi máy chủ")
+                        gpsVietnameseError(error, "Lỗi máy chủ")
                 }
             }
         }
@@ -165,7 +165,7 @@ fun GpsLioApp() {
                                 }
                             }
                         } catch (error: Exception) {
-                            message = error.message ?: "Chưa tải được vị trí các thiết bị"
+                            message = gpsVietnameseError(error, "Chưa tải được vị trí các thiết bị")
                         }
                         delay(30_000)
                     }
@@ -219,7 +219,7 @@ fun GpsLioApp() {
                 }
             }
         } catch (error: Exception) {
-            message = error.message ?: "Không tải được dữ liệu từ máy chủ"
+            message = gpsVietnameseError(error, "Không tải được dữ liệu từ máy chủ")
         }
     }
 
@@ -241,7 +241,7 @@ fun GpsLioApp() {
                                 selectedTab = TAB_MAP
                                 message = "Đăng nhập thành công. Đang hoàn tất đăng ký thiết bị."
                             } catch (error: Exception) {
-                                message = error.message ?: "Đăng nhập chưa thành công"
+                                message = gpsVietnameseError(error, "Đăng nhập chưa thành công")
                             } finally {
                                 busy = false
                             }
@@ -361,7 +361,7 @@ fun GpsLioApp() {
                                         scope.launch {
                                             runCatching {
                                                 devices = ApiClient.devices(context).toObjectList()
-                                            }.onFailure { message = it.message ?: "Lỗi tải thiết bị" }
+                                            }.onFailure { message = gpsVietnameseError(it, "Lỗi tải thiết bị") }
                                         }
                                     },
                                     onSync = {
@@ -383,7 +383,7 @@ fun GpsLioApp() {
                                                 shares = ApiClient.shares(context).toObjectList()
                                                 message = "Đã gửi lời mời. Người nhận cần đăng nhập và chấp nhận."
                                             } catch (error: Exception) {
-                                                message = error.message ?: "Không gửi được lời mời"
+                                                message = gpsVietnameseError(error, "Không gửi được lời mời")
                                             } finally {
                                                 busy = false
                                             }
@@ -396,7 +396,7 @@ fun GpsLioApp() {
                                                 shares = ApiClient.shares(context).toObjectList()
                                                 message = "Đã chấp nhận chia sẻ"
                                             } catch (error: Exception) {
-                                                message = error.message ?: "Không chấp nhận được"
+                                                message = gpsVietnameseError(error, "Không chấp nhận được")
                                             }
                                         }
                                     },
@@ -407,7 +407,7 @@ fun GpsLioApp() {
                                                 shares = ApiClient.shares(context).toObjectList()
                                                 message = "Đã thu hồi quyền chia sẻ"
                                             } catch (error: Exception) {
-                                                message = error.message ?: "Không thu hồi được"
+                                                message = gpsVietnameseError(error, "Không thu hồi được")
                                             }
                                         }
                                     },
@@ -439,7 +439,7 @@ fun GpsLioApp() {
                                                     historyBeforeId = cursor?.optString("beforeId")
                                                     historyHasMore = cursor != null
                                                 } catch (error: Exception) {
-                                                    message = error.message ?: "Không tải thêm được lịch sử"
+                                                    message = gpsVietnameseError(error, "Không tải thêm được lịch sử")
                                                 } finally {
                                                     loadingHistoryMore = false
                                                 }
@@ -468,7 +468,7 @@ fun GpsLioApp() {
                                                     geofences = ApiClient.geofences(context).toObjectList()
                                                     message = "Đã tạo vùng cảnh báo bán kính " + radius.toInt() + " m"
                                                 } catch (error: Exception) {
-                                                    message = error.message ?: "Không tạo được vùng cảnh báo"
+                                                    message = gpsVietnameseError(error, "Không tạo được vùng cảnh báo")
                                                 } finally {
                                                     busy = false
                                                 }
@@ -482,7 +482,7 @@ fun GpsLioApp() {
                                                 geofences = ApiClient.geofences(context).toObjectList()
                                                 message = "Đã xóa vùng cảnh báo"
                                             } catch (error: Exception) {
-                                                message = error.message ?: "Không xóa được vùng cảnh báo"
+                                                message = gpsVietnameseError(error, "Không xóa được vùng cảnh báo")
                                             }
                                         }
                                     },
@@ -503,7 +503,7 @@ fun GpsLioApp() {
                                                 groups = ApiClient.groups(context).toObjectList()
                                                 message = "Đã tạo nhóm"
                                             } catch (error: Exception) {
-                                                message = error.message ?: "Không tạo được nhóm"
+                                                message = gpsVietnameseError(error, "Không tạo được nhóm")
                                             } finally {
                                                 busy = false
                                             }
@@ -516,7 +516,7 @@ fun GpsLioApp() {
                                                 ApiClient.inviteGroupMember(context, groupId, email)
                                                 message = "Đã gửi lời mời. Người nhận phải chấp nhận."
                                             } catch (error: Exception) {
-                                                message = error.message ?: "Không mời được thành viên"
+                                                message = gpsVietnameseError(error, "Không mời được thành viên")
                                             } finally {
                                                 busy = false
                                             }
@@ -529,7 +529,7 @@ fun GpsLioApp() {
                                                 groups = ApiClient.groups(context).toObjectList()
                                                 message = "Đã tham gia nhóm"
                                             } catch (error: Exception) {
-                                                message = error.message ?: "Không chấp nhận được lời mời"
+                                                message = gpsVietnameseError(error, "Không chấp nhận được lời mời")
                                             }
                                         }
                                     },
@@ -539,7 +539,7 @@ fun GpsLioApp() {
                                                 ApiClient.addDeviceToGroup(context, groupId, deviceId)
                                                 message = "Đã thêm thiết bị vào nhóm"
                                             } catch (error: Exception) {
-                                                message = error.message ?: "Không thêm được thiết bị"
+                                                message = gpsVietnameseError(error, "Không thêm được thiết bị")
                                             }
                                         }
                                     },
@@ -549,7 +549,7 @@ fun GpsLioApp() {
                                                 selectedGroupId = groupId
                                                 selectedGroupDevices = ApiClient.groupDevices(context, groupId).toObjectList()
                                             } catch (error: Exception) {
-                                                message = error.message ?: "Không tải được thiết bị trong nhóm"
+                                                message = gpsVietnameseError(error, "Không tải được thiết bị trong nhóm")
                                             }
                                         }
                                     }
@@ -563,7 +563,7 @@ fun GpsLioApp() {
                                                 adminUsers = ApiClient.adminUsers(context).toObjectList()
                                                 adminDevices = ApiClient.adminDevices(context).toObjectList()
                                             } catch (error: Exception) {
-                                                message = error.message ?: "Không tải được dữ liệu quản trị"
+                                                message = gpsVietnameseError(error, "Không tải được dữ liệu quản trị")
                                             }
                                         }
                                     }
@@ -1147,3 +1147,18 @@ private fun JSONArray.toObjectList(): List<JSONObject> =
     (0 until length()).mapNotNull { index ->
         optJSONObject(index)
     }
+
+/**
+ * Keep server/system exception text from leaking into the Vietnamese-only UI.
+ * Preserve messages already written in Vietnamese; otherwise show the local fallback.
+ */
+private fun gpsVietnameseError(error: Throwable?, fallback: String): String {
+    val value = error?.message?.trim().orEmpty()
+    if (value.isBlank()) return fallback
+    val hasVietnamese = value.any { character ->
+        "ăâđêôơưáàảãạấầẩẫậắằẳẵặéèẻẽẹếễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ".contains(
+            character.lowercaseChar()
+        )
+    }
+    return if (hasVietnamese) value else fallback
+}
