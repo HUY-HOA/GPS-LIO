@@ -340,21 +340,30 @@ async function handleLocationRoutes(
     const requestedLimit = Number(url.searchParams.get("limit") || 200);
     const limit = Math.min(Math.max(Number.isFinite(requestedLimit) ? requestedLimit : 200, 1), MAX_HISTORY_PAGE);
     const before = Number(url.searchParams.get("before") || Number.MAX_SAFE_INTEGER);
+    const beforeId = url.searchParams.get("beforeId");
 
-    const result = await env.DB.prepare(
-      "SELECT id, latitude, longitude, accuracy_meters, speed_meters_per_second, " +
-      "altitude_meters, captured_at FROM locations " +
-      "WHERE device_id = ? AND captured_at < ? " +
-      "ORDER BY captured_at DESC, id DESC LIMIT ?"
-    ).bind(deviceId, before, limit + 1).all();
+    const result = beforeId
+      ? await env.DB.prepare(
+          "SELECT id, latitude, longitude, accuracy_meters, speed_meters_per_second, " +
+          "altitude_meters, captured_at FROM locations " +
+          "WHERE device_id = ? AND (captured_at < ? OR (captured_at = ? AND id < ?)) " +
+          "ORDER BY captured_at DESC, id DESC LIMIT ?"
+        ).bind(deviceId, before, before, beforeId, limit + 1).all()
+      : await env.DB.prepare(
+          "SELECT id, latitude, longitude, accuracy_meters, speed_meters_per_second, " +
+          "altitude_meters, captured_at FROM locations " +
+          "WHERE device_id = ? AND captured_at < ? " +
+          "ORDER BY captured_at DESC, id DESC LIMIT ?"
+        ).bind(deviceId, before, limit + 1).all();
 
     const rows = result.results.slice(0, limit);
     const hasMore = result.results.length > limit;
-    const nextBefore = hasMore && rows.length > 0
-      ? Number(rows[rows.length - 1].captured_at)
+    const lastRow = rows.length > 0 ? rows[rows.length - 1] as { id: string; captured_at: number } : null;
+    const nextCursor = hasMore && lastRow
+      ? { before: Number(lastRow.captured_at), beforeId: lastRow.id }
       : null;
 
-    return response(request, env, { locations: rows, nextBefore });
+    return response(request, env, { locations: rows, nextCursor });
   }
 
   const liveMatch = url.pathname.match(/^\/devices\/([^/]+)\/live$/);
@@ -395,9 +404,11 @@ async function handleShares(
     const result = await env.DB.prepare(
       "SELECT s.id, s.device_id, s.owner_user_id, s.recipient_user_id, " +
       "s.can_live, s.can_history, s.status, s.created_at, s.accepted_at, " +
-      "d.name AS device_name, u.email AS recipient_email " +
+      "d.name AS device_name, recipient.email AS recipient_email, " +
+      "owner.email AS owner_email " +
       "FROM shares s JOIN devices d ON d.id = s.device_id " +
-      "JOIN users u ON u.id = s.recipient_user_id " +
+      "JOIN users recipient ON recipient.id = s.recipient_user_id " +
+      "JOIN users owner ON owner.id = s.owner_user_id " +
       "WHERE s.owner_user_id = ? OR s.recipient_user_id = ? " +
       "ORDER BY s.created_at DESC"
     ).bind(user.id, user.id).all();
@@ -680,11 +691,7 @@ export class LiveRoom extends DurableObject<Env> {
     const pair = new WebSocketPair();
     const client = pair[0];
     const server = pair[1];
-    server.accept();
-    this.sockets.add(server);
-
-    server.addEventListener("close", () => this.sockets.delete(server));
-    server.addEventListener("error", () => this.sockets.delete(server));
+    this.ctx.acceptWebSocket(server);
 
     return new Response(null, {
       status: 101,
