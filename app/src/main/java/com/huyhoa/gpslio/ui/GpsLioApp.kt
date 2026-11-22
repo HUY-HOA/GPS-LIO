@@ -419,7 +419,29 @@ fun GpsLioApp() {
                                     selectedDeviceId = selectedHistoryDeviceId,
                                     hasMore = historyHasMore,
                                     loadingMore = loadingHistoryMore,
+                                    canDeleteSelected = devices.any {
+                                        it.optString("id") == selectedHistoryDeviceId &&
+                                            it.optString("owner_user_id") == loggedUser?.optString("id")
+                                    },
+                                    busy = busy,
                                     onSelectDevice = { selectedHistoryDeviceId = it },
+                                    onDeleteHistory = {
+                                        scope.launch {
+                                            busy = true
+                                            try {
+                                                ApiClient.deleteHistory(context, selectedHistoryDeviceId)
+                                                history = emptyList()
+                                                historyBefore = null
+                                                historyBeforeId = null
+                                                historyHasMore = false
+                                                message = "Đã xóa toàn bộ lịch sử của thiết bị này"
+                                            } catch (error: Exception) {
+                                                message = gpsVietnameseError(error, "Không xóa được lịch sử")
+                                            } finally {
+                                                busy = false
+                                            }
+                                        }
+                                    },
                                     onLoadMore = {
                                         if (!loadingHistoryMore && historyHasMore) {
                                             scope.launch {
@@ -1028,9 +1050,13 @@ private fun HistoryScreen(
     selectedDeviceId: String,
     hasMore: Boolean,
     loadingMore: Boolean,
+    canDeleteSelected: Boolean,
+    busy: Boolean,
     onSelectDevice: (String) -> Unit,
+    onDeleteHistory: () -> Unit,
     onLoadMore: () -> Unit
 ) {
+    var confirmDelete by remember(selectedDeviceId) { mutableStateOf(false) }
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         Text("Lịch sử di chuyển", style = MaterialTheme.typography.titleLarge)
         Text("Chọn thiết bị mà bạn sở hữu hoặc được chủ thiết bị cho phép xem lịch sử.", style = MaterialTheme.typography.bodySmall)
@@ -1046,6 +1072,41 @@ private fun HistoryScreen(
             }
         }
         Text("Các điểm được sắp xếp từ mới đến cũ.", style = MaterialTheme.typography.bodySmall)
+        if (canDeleteSelected) {
+            if (!confirmDelete) {
+                OutlinedButton(
+                    onClick = { confirmDelete = true },
+                    enabled = !busy && selectedDeviceId.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Xóa toàn bộ lịch sử thiết bị này")
+                }
+            } else {
+                Text(
+                    "Lịch sử trên máy chủ sẽ bị xóa vĩnh viễn và không thể khôi phục.",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            confirmDelete = false
+                            onDeleteHistory()
+                        },
+                        enabled = !busy,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(if (busy) "Đang xóa..." else "Xác nhận xóa")
+                    }
+                    TextButton(
+                        onClick = { confirmDelete = false },
+                        enabled = !busy
+                    ) {
+                        Text("Hủy")
+                    }
+                }
+            }
+        }
         LazyColumn(modifier = Modifier.weight(1f)) {
             items(history) { point ->
                 Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
