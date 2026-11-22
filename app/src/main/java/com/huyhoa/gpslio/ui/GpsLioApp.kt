@@ -68,6 +68,8 @@ private const val TAB_DEVICES = 1
 private const val TAB_SHARES = 2
 private const val TAB_HISTORY = 3
 private const val TAB_GEOFENCES = 4
+private const val TAB_GROUPS = 5
+private const val TAB_ADMIN = 6
 
 @Composable
 fun GpsLioApp() {
@@ -83,6 +85,11 @@ fun GpsLioApp() {
     var history by remember { mutableStateOf(emptyList<JSONObject>()) }
     var geofences by remember { mutableStateOf(emptyList<JSONObject>()) }
     var livePoints by remember { mutableStateOf(emptyList<RemoteMapPoint>()) }
+    var groups by remember { mutableStateOf(emptyList<JSONObject>()) }
+    var adminUsers by remember { mutableStateOf(emptyList<JSONObject>()) }
+    var adminDevices by remember { mutableStateOf(emptyList<JSONObject>()) }
+    var selectedGroupDevices by remember { mutableStateOf(emptyList<JSONObject>()) }
+    var selectedGroupId by remember { mutableStateOf("") }
 
     val tracking by TrackingState.isTracking.collectAsState()
     val lastFix by TrackingState.lastFix.collectAsState()
@@ -146,6 +153,17 @@ fun GpsLioApp() {
                     val result = ApiClient.geofences(context)
                     geofences = result.toObjectList()
                 }
+                TAB_GROUPS -> {
+                    groups = ApiClient.groups(context).toObjectList()
+                    selectedGroupDevices = emptyList()
+                    selectedGroupId = ""
+                }
+                TAB_ADMIN -> {
+                    if (loggedUser?.optString("role") == "admin") {
+                        adminUsers = ApiClient.adminUsers(context).toObjectList()
+                        adminDevices = ApiClient.adminDevices(context).toObjectList()
+                    }
+                }
             }
         } catch (error: Exception) {
             message = error.message ?: "Không tải được dữ liệu từ máy chủ"
@@ -181,17 +199,22 @@ fun GpsLioApp() {
                 Scaffold(
                     bottomBar = {
                         NavigationBar {
-                            val tabs = listOf(
+                            val tabs = mutableListOf(
                                 "Bản đồ" to "⌖",
                                 "Thiết bị" to "▣",
                                 "Chia sẻ" to "⇄",
                                 "Lịch sử" to "◷",
-                                "Vùng báo" to "◎"
+                                "Vùng báo" to "◎",
+                                "Nhóm" to "♙"
                             )
+                            if (loggedUser?.optString("role") == "admin") {
+                                tabs += "Quản trị" to "⚙"
+                            }
                             tabs.forEachIndexed { index, item ->
+                                val tabIndex = if (index == 5) TAB_GROUPS else if (index == 6) TAB_ADMIN else index
                                 NavigationBarItem(
-                                    selected = selectedTab == index,
-                                    onClick = { selectedTab = index },
+                                    selected = selectedTab == tabIndex,
+                                    onClick = { selectedTab = tabIndex },
                                     icon = { Text(item.second) },
                                     label = { Text(item.first) }
                                 )
@@ -373,6 +396,84 @@ fun GpsLioApp() {
                                         }
                                     },
                                     busy = busy
+                                )
+                                TAB_GROUPS -> GroupsScreen(
+                                    groups = groups,
+                                    groupDevices = selectedGroupDevices,
+                                    selectedGroupId = selectedGroupId,
+                                    busy = busy,
+                                    onCreate = { name ->
+                                        scope.launch {
+                                            busy = true
+                                            try {
+                                                ApiClient.createGroup(context, name)
+                                                groups = ApiClient.groups(context).toObjectList()
+                                                message = "Đã tạo nhóm"
+                                            } catch (error: Exception) {
+                                                message = error.message ?: "Không tạo được nhóm"
+                                            } finally {
+                                                busy = false
+                                            }
+                                        }
+                                    },
+                                    onInvite = { groupId, email ->
+                                        scope.launch {
+                                            busy = true
+                                            try {
+                                                ApiClient.inviteGroupMember(context, groupId, email)
+                                                message = "Đã gửi lời mời. Người nhận phải chấp nhận."
+                                            } catch (error: Exception) {
+                                                message = error.message ?: "Không mời được thành viên"
+                                            } finally {
+                                                busy = false
+                                            }
+                                        }
+                                    },
+                                    onAccept = { groupId ->
+                                        scope.launch {
+                                            try {
+                                                ApiClient.acceptGroup(context, groupId)
+                                                groups = ApiClient.groups(context).toObjectList()
+                                                message = "Đã tham gia nhóm"
+                                            } catch (error: Exception) {
+                                                message = error.message ?: "Không chấp nhận được lời mời"
+                                            }
+                                        }
+                                    },
+                                    onAddDevice = { groupId ->
+                                        scope.launch {
+                                            try {
+                                                ApiClient.addCurrentDeviceToGroup(context, groupId)
+                                                message = "Đã thêm thiết bị này vào nhóm"
+                                            } catch (error: Exception) {
+                                                message = error.message ?: "Không thêm được thiết bị"
+                                            }
+                                        }
+                                    },
+                                    onViewDevices = { groupId ->
+                                        scope.launch {
+                                            try {
+                                                selectedGroupId = groupId
+                                                selectedGroupDevices = ApiClient.groupDevices(context, groupId).toObjectList()
+                                            } catch (error: Exception) {
+                                                message = error.message ?: "Không tải được thiết bị trong nhóm"
+                                            }
+                                        }
+                                    }
+                                )
+                                TAB_ADMIN -> AdminScreen(
+                                    users = adminUsers,
+                                    devices = adminDevices,
+                                    onRefresh = {
+                                        scope.launch {
+                                            try {
+                                                adminUsers = ApiClient.adminUsers(context).toObjectList()
+                                                adminDevices = ApiClient.adminDevices(context).toObjectList()
+                                            } catch (error: Exception) {
+                                                message = error.message ?: "Không tải được dữ liệu quản trị"
+                                            }
+                                        }
+                                    }
                                 )
                             }
                         }
@@ -588,6 +689,136 @@ private fun SharesScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun GroupsScreen(
+    groups: List<JSONObject>,
+    groupDevices: List<JSONObject>,
+    selectedGroupId: String,
+    busy: Boolean,
+    onCreate: (String) -> Unit,
+    onInvite: (String, String) -> Unit,
+    onAccept: (String) -> Unit,
+    onAddDevice: (String) -> Unit,
+    onViewDevices: (String) -> Unit
+) {
+    var groupName by remember { mutableStateOf("") }
+    var inviteEmail by remember { mutableStateOf("") }
+    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+        Text("Nhóm", style = MaterialTheme.typography.titleLarge)
+        Text(
+            "Nhóm chỉ giúp gom thiết bị và thành viên. Muốn thành viên xem vị trí, chủ thiết bị vẫn phải gửi lời mời chia sẻ riêng.",
+            style = MaterialTheme.typography.bodySmall
+        )
+        OutlinedTextField(
+            value = groupName,
+            onValueChange = { groupName = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Tên nhóm mới") },
+            singleLine = true
+        )
+        Button(
+            onClick = { onCreate(groupName); groupName = "" },
+            enabled = groupName.isNotBlank() && !busy,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Tạo nhóm") }
+
+        OutlinedTextField(
+            value = inviteEmail,
+            onValueChange = { inviteEmail = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Email thành viên cần mời") },
+            singleLine = true
+        )
+
+        LazyColumn(modifier = Modifier.weight(1f)) {
+            items(groups) { group ->
+                val id = group.optString("id")
+                val pending = group.optString("my_status") == "pending"
+                Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(group.optString("name"), style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Thành viên: " + group.optInt("member_count") +
+                                " · Thiết bị: " + group.optInt("device_count"),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Text("Trạng thái của bạn: " + group.optString("my_status"), style = MaterialTheme.typography.bodySmall)
+                        if (pending) {
+                            Button(onClick = { onAccept(id) }) { Text("Chấp nhận lời mời") }
+                        } else {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = { onViewDevices(id) }) {
+                                    Text("Xem thiết bị")
+                                }
+                                OutlinedButton(onClick = { onAddDevice(id) }) {
+                                    Text("Thêm thiết bị này")
+                                }
+                            }
+                            if (inviteEmail.contains("@")) {
+                                TextButton(
+                                    onClick = { onInvite(id, inviteEmail) },
+                                    enabled = !busy
+                                ) {
+                                    Text("Mời email vào nhóm")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (selectedGroupId.isNotBlank()) {
+            Text("Thiết bị trong nhóm đã chọn", style = MaterialTheme.typography.titleMedium)
+            LazyColumn(modifier = Modifier.height(150.dp)) {
+                items(groupDevices) { device ->
+                    Text(
+                        device.optString("name") + " · " + device.optString("owner_email"),
+                        modifier = Modifier.padding(vertical = 4.dp),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdminScreen(
+    users: List<JSONObject>,
+    devices: List<JSONObject>,
+    onRefresh: () -> Unit
+) {
+    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+        Text("Quản trị hệ thống", style = MaterialTheme.typography.titleLarge)
+        Text("Danh sách tài khoản và thiết bị. Màn hình này chỉ hiển thị dữ liệu, chưa có thao tác khóa tài khoản.", style = MaterialTheme.typography.bodySmall)
+        OutlinedButton(onClick = onRefresh) { Text("Tải lại") }
+        Text("Tài khoản: " + users.size, style = MaterialTheme.typography.titleMedium)
+        LazyColumn(modifier = Modifier.weight(1f)) {
+            items(users) { user ->
+                Card(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                    Column(Modifier.padding(10.dp)) {
+                        Text(user.optString("email"), style = MaterialTheme.typography.titleSmall)
+                        Text(user.optString("display_name") + " · " + user.optString("role"), style = MaterialTheme.typography.bodySmall)
+                        Text("Đăng nhập lần cuối: " + user.optLong("last_login_at"), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+        Text("Thiết bị: " + devices.size, style = MaterialTheme.typography.titleMedium)
+        LazyColumn(modifier = Modifier.height(180.dp)) {
+            items(devices) { device ->
+                Text(
+                    device.optString("name") + " · " + device.optString("owner_email"),
+                    modifier = Modifier.padding(vertical = 4.dp),
+                    style = MaterialTheme.typography.bodySmall
+                )
             }
         }
     }
