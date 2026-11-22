@@ -1,6 +1,7 @@
 package com.huyhoa.gpslio.ui
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -22,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -35,7 +37,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -46,7 +47,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.huyhoa.gpslio.auth.GoogleSignInHelper
@@ -75,12 +78,28 @@ private const val TAB_GROUPS = 5
 private const val TAB_ADMIN = 6
 private const val TAB_MORE = 7
 
+private const val UI_PREFERENCES = "gps_lio_ui_preferences"
+private const val KEY_MAP_THEME = "map_theme"
+private const val MAP_THEME_SYSTEM = "system"
+private const val MAP_THEME_LIGHT = "light"
+private const val MAP_THEME_DARK = "dark"
+
 @Composable
 fun GpsLioApp() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var loggedUser by remember { mutableStateOf(SessionStore.user(context)) }
-    var darkMode by remember { mutableStateOf(false) }
+    val uiPreferences = remember(context) {
+        context.getSharedPreferences(UI_PREFERENCES, Context.MODE_PRIVATE)
+    }
+    var mapThemeMode by remember {
+        mutableStateOf(uiPreferences.getString(KEY_MAP_THEME, MAP_THEME_SYSTEM) ?: MAP_THEME_SYSTEM)
+    }
+    val mapDarkMode = when (mapThemeMode) {
+        MAP_THEME_DARK -> true
+        MAP_THEME_LIGHT -> false
+        else -> isSystemInDarkTheme()
+    }
     var selectedTab by remember { mutableStateOf(TAB_MAP) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
@@ -224,9 +243,18 @@ fun GpsLioApp() {
     }
 
     MaterialTheme(
-        colorScheme = if (darkMode) darkColorScheme() else lightColorScheme()
+        colorScheme = darkColorScheme(
+            background = Color.Black,
+            surface = Color.Black,
+            surfaceVariant = Color(0xFF151515),
+            surfaceContainerLowest = Color.Black,
+            surfaceContainerLow = Color(0xFF090909),
+            surfaceContainer = Color(0xFF101010),
+            surfaceContainerHigh = Color(0xFF151515),
+            surfaceContainerHighest = Color(0xFF1B1B1B)
+        )
     ) {
-        Surface(modifier = Modifier.fillMaxSize()) {
+        Surface(modifier = Modifier.fillMaxSize(), color = Color.Black) {
             if (loggedUser == null) {
                 LoginScreen(
                     busy = busy,
@@ -250,8 +278,9 @@ fun GpsLioApp() {
                 )
             } else {
                 Scaffold(
+                    containerColor = Color.Black,
                     bottomBar = {
-                        NavigationBar {
+                        NavigationBar(containerColor = Color.Black) {
                             val tabs = listOf(
                                 "Bản đồ" to "⌖",
                                 "Thiết bị" to "▣",
@@ -296,11 +325,6 @@ fun GpsLioApp() {
                                     style = MaterialTheme.typography.bodySmall
                                 )
                             }
-                            Text("Tối", style = MaterialTheme.typography.labelSmall)
-                            Switch(
-                                checked = darkMode,
-                                onCheckedChange = { darkMode = it }
-                            )
                             TextButton(
                                 onClick = {
                                     LocationTrackingService.stop(context)
@@ -329,7 +353,12 @@ fun GpsLioApp() {
                         ) {
                             when (selectedTab) {
                                 TAB_MAP -> MapScreen(
-                                    darkMode = darkMode,
+                                    mapDarkMode = mapDarkMode,
+                                    mapThemeMode = mapThemeMode,
+                                    onMapThemeChange = { selectedMode ->
+                                        mapThemeMode = selectedMode
+                                        uiPreferences.edit().putString(KEY_MAP_THEME, selectedMode).apply()
+                                    },
                                     tracking = tracking,
                                     lastFix = lastFix,
                                     remotePoints = livePoints,
@@ -642,7 +671,9 @@ private fun LoginScreen(
 
 @Composable
 private fun MapScreen(
-    darkMode: Boolean,
+    mapDarkMode: Boolean,
+    mapThemeMode: String,
+    onMapThemeChange: (String) -> Unit,
     tracking: Boolean,
     lastFix: com.huyhoa.gpslio.location.LocationFix?,
     remotePoints: List<RemoteMapPoint>,
@@ -652,9 +683,35 @@ private fun MapScreen(
     onBackgroundPermission: () -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
+        Text(
+            "Giao diện bản đồ",
+            modifier = Modifier.padding(start = 12.dp, top = 6.dp, bottom = 2.dp),
+            style = MaterialTheme.typography.labelMedium
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            FilterChip(
+                selected = mapThemeMode == MAP_THEME_SYSTEM,
+                onClick = { onMapThemeChange(MAP_THEME_SYSTEM) },
+                label = { Text("Hệ thống") }
+            )
+            FilterChip(
+                selected = mapThemeMode == MAP_THEME_LIGHT,
+                onClick = { onMapThemeChange(MAP_THEME_LIGHT) },
+                label = { Text("Sáng") }
+            )
+            FilterChip(
+                selected = mapThemeMode == MAP_THEME_DARK,
+                onClick = { onMapThemeChange(MAP_THEME_DARK) },
+                label = { Text("Tối") }
+            )
+        }
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             LibertyMap(
-                darkMode = darkMode,
+                darkMode = mapDarkMode,
                 lastFix = lastFix,
                 remotePoints = remotePoints,
                 modifier = Modifier.fillMaxSize()
