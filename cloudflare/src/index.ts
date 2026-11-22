@@ -1,12 +1,19 @@
 import { DurableObject } from "cloudflare:workers";
 import { createRemoteJWKSet, jwtVerify, SignJWT } from "jose";
 
+interface RateLimitBinding {
+  limit(options: { key: string }): Promise<{ success: boolean }>;
+}
+
 interface Env {
   DB: D1Database;
   LIVE_ROOMS: DurableObjectNamespace<LiveRoom>;
   GOOGLE_CLIENT_ID: string;
   SESSION_SECRET: string;
   ALLOWED_ORIGIN?: string;
+  RUNTIME_ENV?: string;
+  AUTH_LOGIN_LIMITER?: RateLimitBinding;
+  USER_API_LIMITER?: RateLimitBinding;
 }
 
 interface AuthUser {
@@ -72,29 +79,56 @@ function response(
   data: unknown,
   status = 200
 ): Response {
-  const origin = env.ALLOWED_ORIGIN || "*";
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: {
-      "content-type": "application/json; charset=utf-8",
-      "cache-control": "no-store",
-      "access-control-allow-origin": origin,
-      "access-control-allow-headers": "authorization, content-type",
-      "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
-      "vary": "Origin"
-    }
-  });
+  const origin = request.headers.get("origin");
+  const headers: Record<string, string> = {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store",
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "DENY",
+    "referrer-policy": "no-referrer",
+    "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+    "permissions-policy": "camera=(), microphone=(), geolocation=()",
+    "strict-transport-security": "max-age=31536000",
+    "vary": "Origin"
+  };
+  if (origin && env.ALLOWED_ORIGIN && origin === env.ALLOWED_ORIGIN) {
+    headers["access-control-allow-origin"] = origin;
+    headers["access-control-allow-headers"] = "authorization, content-type";
+    headers["access-control-allow-methods"] = "GET, POST, DELETE, OPTIONS";
+    headers["access-control-max-age"] = "600";
+  }
+  return new Response(JSON.stringify(data), { status, headers });
 }
 
 function failure(request: Request, env: Env, message: string, status = 400) {
   return response(request, env, { error: message }, status);
 }
 
+const MAX_REQUEST_BODY_BYTES = 256 * 1024;
+
 async function readJson<T>(request: Request): Promise<T | null> {
+  const declaredLength = Number(request.headers.get("content-length") || "0");
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_REQUEST_BODY_BYTES) return null;
   try {
-    return (await request.json()) as T;
+    const body = await request.text();
+    if (new TextEncoder().encode(body).byteLength > MAX_REQUEST_BODY_BYTES) return null;
+    return JSON.parse(body) as T;
   } catch {
     return null;
+  }
+}
+
+async function enforceRateLimit(
+  binding: RateLimitBinding | undefined,
+  key: string,
+  env: Env
+): Promise<"allowed" | "blocked" | "unavailable"> {
+  if (!binding) return env.RUNTIME_ENV === "production" ? "unavailable" : "allowed";
+  try {
+    const result = await binding.limit({ key });
+    return result?.success ? "allowed" : "blocked";
+  } catch {
+    return "unavailable";
   }
 }
 
@@ -1278,16 +1312,22 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
 
+    const origin = request.headers.get("origin");
+    if (origin && (!env.ALLOWED_ORIGIN || origin !== env.ALLOWED_ORIGIN)) {
+      return failure(request, env, "Nguồn truy cập không được phép", 403);
+    }
+
     if (request.method === "OPTIONS") {
-      return new Response(null, {
-        status: 204,
-        headers: {
-          "access-control-allow-origin": env.ALLOWED_ORIGIN || "*",
-          "access-control-allow-headers": "authorization, content-type",
-          "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
-          "access-control-max-age": "86400"
-        }
+      const headers = new Headers({
+        "access-control-allow-headers": "authorization, content-type",
+        "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
+        "access-control-max-age": "600",
+        "vary": "Origin"
       });
+      if (origin && env.ALLOWED_ORIGIN && origin === env.ALLOWED_ORIGIN) {
+        headers.set("access-control-allow-origin", origin);
+      }
+      return new Response(null, { status: 204, headers });
     }
 
     if (url.pathname === "/health" && request.method === "GET") {
@@ -1295,9 +1335,20 @@ export default {
     }
 
     if (url.pathname === "/auth/google" && request.method === "POST") {
-      if (!env.SESSION_SECRET || !env.GOOGLE_CLIENT_ID ||
+      if (!env.SESSION_SECRET || env.SESSION_SECRET.length < 32 || !env.GOOGLE_CLIENT_ID ||
           env.GOOGLE_CLIENT_ID.startsWith("REPLACE_")) {
-        return failure(request, env, "Máy chủ chưa cấu hình Google OAuth hoặc session secret", 503);
+        return failure(request, env, "Máy chủ chưa cấu hình Google OAuth hoặc session secret an toàn", 503);
+      }
+      const loginLimit = await enforceRateLimit(
+        env.AUTH_LOGIN_LIMITER,
+        "ip:" + (request.headers.get("CF-Connecting-IP") || "unknown"),
+        env
+      );
+      if (loginLimit === "unavailable") {
+        return failure(request, env, "Bộ giới hạn đăng nhập chưa sẵn sàng", 503);
+      }
+      if (loginLimit === "blocked") {
+        return failure(request, env, "Quá nhiều lần đăng nhập. Vui lòng thử lại sau.", 429);
       }
       const result = await googleLogin(request, env);
       if (result instanceof Response) return result;
@@ -1307,13 +1358,21 @@ export default {
       });
     }
 
-    if (!env.SESSION_SECRET || !env.GOOGLE_CLIENT_ID ||
+    if (!env.SESSION_SECRET || env.SESSION_SECRET.length < 32 || !env.GOOGLE_CLIENT_ID ||
         env.GOOGLE_CLIENT_ID.startsWith("REPLACE_")) {
-      return failure(request, env, "Máy chủ chưa được cấu hình OAuth hoặc session secret", 503);
+      return failure(request, env, "Máy chủ chưa được cấu hình OAuth hoặc session secret an toàn", 503);
     }
 
     const user = await authenticate(request, env);
     if (!user) return failure(request, env, "Phiên đăng nhập không hợp lệ hoặc đã hết hạn", 401);
+
+    const userLimit = await enforceRateLimit(env.USER_API_LIMITER, "user:" + user.id, env);
+    if (userLimit === "unavailable") {
+      return failure(request, env, "Bộ giới hạn API chưa sẵn sàng", 503);
+    }
+    if (userLimit === "blocked") {
+      return failure(request, env, "Bạn đang gửi quá nhiều yêu cầu. Vui lòng thử lại sau.", 429);
+    }
 
     if (url.pathname === "/me" && request.method === "GET") {
       return response(request, env, { user });
