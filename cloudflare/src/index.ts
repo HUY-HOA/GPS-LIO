@@ -496,11 +496,14 @@ async function handleDevices(
   if (url.pathname === "/devices" && request.method === "GET") {
     const result = await env.DB.prepare(
       "SELECT DISTINCT d.id, d.name, d.device_model, d.owner_user_id, " +
-      "d.created_at, d.last_seen_at " +
-      "FROM devices d LEFT JOIN shares s ON s.device_id = d.id " +
+      "owner.email AS owner_email, d.created_at, d.last_seen_at, " +
+      "CASE WHEN d.owner_user_id = ? THEN 1 ELSE COALESCE(s.can_live, 0) END AS can_live, " +
+      "CASE WHEN d.owner_user_id = ? THEN 1 ELSE COALESCE(s.can_history, 0) END AS can_history " +
+      "FROM devices d JOIN users owner ON owner.id = d.owner_user_id " +
+      "LEFT JOIN shares s ON s.device_id = d.id " +
       "AND s.recipient_user_id = ? AND s.status = 'accepted' " +
       "WHERE d.owner_user_id = ? OR s.id IS NOT NULL ORDER BY d.last_seen_at DESC"
-    ).bind(user.id, user.id).all();
+    ).bind(user.id, user.id, user.id, user.id).all();
     return response(request, env, { devices: result.results });
   }
 

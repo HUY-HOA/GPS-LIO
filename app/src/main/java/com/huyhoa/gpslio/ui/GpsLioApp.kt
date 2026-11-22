@@ -168,11 +168,16 @@ fun GpsLioApp() {
                     devices = result.toObjectList()
                 }
                 TAB_SHARES -> {
+                    devices = ApiClient.devices(context).toObjectList()
                     val result = ApiClient.shares(context)
                     shares = result.toObjectList()
                 }
                 TAB_HISTORY -> {
-                    devices = ApiClient.devices(context).toObjectList()
+                    val allDevices = ApiClient.devices(context).toObjectList()
+                    devices = allDevices.filter {
+                        it.optString("owner_user_id") == loggedUser?.optString("id") ||
+                            it.optInt("can_history") == 1
+                    }
                     val availableIds = devices.map { it.optString("id") }
                     val targetId = selectedHistoryDeviceId
                         .takeIf { it in availableIds }
@@ -354,12 +359,15 @@ fun GpsLioApp() {
                                 )
                                 TAB_SHARES -> SharesScreen(
                                     shares = shares,
+                                    devices = devices.filter {
+                                        it.optString("owner_user_id") == loggedUser?.optString("id")
+                                    },
                                     currentUserId = loggedUser?.optString("id").orEmpty(),
-                                    onCreate = { email ->
+                                    onCreate = { deviceId, email ->
                                         scope.launch {
                                             busy = true
                                             try {
-                                                ApiClient.createShare(context, email)
+                                                ApiClient.createShare(context, deviceId, email)
                                                 shares = ApiClient.shares(context).toObjectList()
                                                 message = "Đã gửi lời mời. Người nhận cần đăng nhập và chấp nhận."
                                             } catch (error: Exception) {
@@ -703,19 +711,35 @@ private fun DevicesScreen(
 @Composable
 private fun SharesScreen(
     shares: List<JSONObject>,
+    devices: List<JSONObject>,
     currentUserId: String,
-    onCreate: (String) -> Unit,
+    onCreate: (String, String) -> Unit,
     onAccept: (String) -> Unit,
     onRevoke: (String) -> Unit,
     busy: Boolean
 ) {
     var email by remember { mutableStateOf("") }
+    var selectedDeviceId by remember(devices) {
+        mutableStateOf(devices.firstOrNull()?.optString("id").orEmpty())
+    }
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         Text("Chia sẻ vị trí", style = MaterialTheme.typography.titleLarge)
         Text(
             "Nhập email đã đăng ký GPS-LIO. Người nhận phải tự chấp nhận lời mời. Chủ thiết bị có thể thu hồi quyền bất cứ lúc nào.",
             style = MaterialTheme.typography.bodySmall
         )
+        Text("Chọn thiết bị cần chia sẻ", style = MaterialTheme.typography.bodyMedium)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(devices) { device ->
+                val id = device.optString("id")
+                OutlinedButton(
+                    onClick = { selectedDeviceId = id },
+                    enabled = id != selectedDeviceId
+                ) {
+                    Text(device.optString("name", "Thiết bị"))
+                }
+            }
+        }
         OutlinedTextField(
             value = email,
             onValueChange = { email = it },
@@ -724,8 +748,8 @@ private fun SharesScreen(
             singleLine = true
         )
         Button(
-            onClick = { onCreate(email); email = "" },
-            enabled = email.contains("@") && !busy,
+            onClick = { onCreate(selectedDeviceId, email); email = "" },
+            enabled = selectedDeviceId.isNotBlank() && email.contains("@") && !busy,
             modifier = Modifier.fillMaxWidth()
         ) {
             Text("Gửi lời mời chia sẻ")

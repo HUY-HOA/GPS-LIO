@@ -109,14 +109,14 @@ object ApiClient {
         request(context, "/shares", "GET").optJSONArray("shares") ?: JSONArray()
     }
 
-    suspend fun createShare(context: Context, email: String): JSONObject =
+    suspend fun createShare(context: Context, deviceId: String, email: String): JSONObject =
         withContext(Dispatchers.IO) {
             request(
                 context,
                 "/shares",
                 "POST",
                 body = JSONObject()
-                    .put("deviceId", DeviceStore.id(context))
+                    .put("deviceId", deviceId)
                     .put("recipientEmail", email.trim())
                     .put("canLive", true)
                     .put("canHistory", true)
