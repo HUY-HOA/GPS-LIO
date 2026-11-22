@@ -389,7 +389,7 @@ fun GpsLioApp() {
                                                         name,
                                                         fix.latitude,
                                                         fix.longitude,
-                                                        200.0
+                                                        radius
                                                     )
                                                     geofences = ApiClient.geofences(context).toObjectList()
                                                     message = "Đã tạo vùng cảnh báo bán kính " + radius.toInt() + " m"

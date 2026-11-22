@@ -342,7 +342,7 @@ async function handleGroups(
       "COALESCE(gm.status, 'owner') AS my_status, " +
       "(SELECT COUNT(*) FROM group_members gm2 WHERE gm2.group_id = g.id AND gm2.status = 'accepted') AS member_count, " +
       "(SELECT COUNT(*) FROM group_devices gd WHERE gd.group_id = g.id) AS device_count " +
-      "FROM groups g LEFT JOIN group_members gm ON gm.group_id = g.id AND gm.user_id = ? " +
+      "FROM gps_groups g LEFT JOIN group_members gm ON gm.group_id = g.id AND gm.user_id = ? " +
       "WHERE g.owner_user_id = ? OR gm.user_id = ? " +
       "ORDER BY g.created_at DESC"
     ).bind(user.id, user.id, user.id).all();
@@ -356,7 +356,7 @@ async function handleGroups(
     const now = Date.now();
     await env.DB.batch([
       env.DB.prepare(
-        "INSERT INTO groups (id, owner_user_id, name, created_at) VALUES (?, ?, ?, ?)"
+        "INSERT INTO gps_groups (id, owner_user_id, name, created_at) VALUES (?, ?, ?, ?)"
       ).bind(id, user.id, body.name.trim(), now),
       env.DB.prepare(
         "INSERT INTO group_members (id, group_id, user_id, role, status, created_at) " +
@@ -372,7 +372,7 @@ async function handleGroups(
     const body = await readJson<{ email?: string }>(request);
     if (!body?.email?.trim()) return failure(request, env, "Cần nhập email thành viên");
     const group = await env.DB.prepare(
-      "SELECT id, owner_user_id, name FROM groups WHERE id = ?"
+      "SELECT id, owner_user_id, name FROM gps_groups WHERE id = ?"
     ).bind(groupId).first<{ id: string; owner_user_id: string; name: string }>();
     if (!group || group.owner_user_id !== user.id) {
       return failure(request, env, "Chỉ chủ nhóm được mời thành viên", 403);
@@ -413,7 +413,7 @@ async function handleGroups(
   if (groupDevicesMatch && request.method === "GET") {
     const groupId = decodeURIComponent(groupDevicesMatch[1]);
     const member = await env.DB.prepare(
-      "SELECT g.id FROM groups g LEFT JOIN group_members gm ON gm.group_id = g.id " +
+      "SELECT g.id FROM gps_groups g LEFT JOIN group_members gm ON gm.group_id = g.id " +
       "WHERE g.id = ? AND (g.owner_user_id = ? OR (gm.user_id = ? AND gm.status = 'accepted'))"
     ).bind(groupId, user.id, user.id).first<{ id: string }>();
     if (!member) return failure(request, env, "Bạn không thuộc nhóm này", 403);
@@ -435,7 +435,7 @@ async function handleGroups(
     const body = await readJson<{ deviceId?: string }>(request);
     if (!body?.deviceId) return failure(request, env, "Thiếu mã thiết bị");
     const group = await env.DB.prepare(
-      "SELECT id, owner_user_id FROM groups WHERE id = ?"
+      "SELECT id, owner_user_id FROM gps_groups WHERE id = ?"
     ).bind(groupId).first<{ id: string; owner_user_id: string }>();
     if (!group || group.owner_user_id !== user.id) {
       return failure(request, env, "Chỉ chủ nhóm được thêm thiết bị", 403);
@@ -454,7 +454,7 @@ async function handleGroups(
     const groupId = decodeURIComponent(removeDeviceMatch[1]);
     const deviceId = decodeURIComponent(removeDeviceMatch[2]);
     const group = await env.DB.prepare(
-      "SELECT owner_user_id FROM groups WHERE id = ?"
+      "SELECT owner_user_id FROM gps_groups WHERE id = ?"
     ).bind(groupId).first<{ owner_user_id: string }>();
     if (!group || group.owner_user_id !== user.id) {
       return failure(request, env, "Chỉ chủ nhóm được gỡ thiết bị", 403);
@@ -470,7 +470,7 @@ async function handleGroups(
     const groupId = decodeURIComponent(removeMemberMatch[1]);
     const memberId = decodeURIComponent(removeMemberMatch[2]);
     const group = await env.DB.prepare(
-      "SELECT owner_user_id FROM groups WHERE id = ?"
+      "SELECT owner_user_id FROM gps_groups WHERE id = ?"
     ).bind(groupId).first<{ owner_user_id: string }>();
     if (!group || (group.owner_user_id !== user.id && memberId !== user.id)) {
       return failure(request, env, "Không có quyền gỡ thành viên", 403);
@@ -1167,6 +1167,7 @@ export default {
 
     const handlers = [
       handleDevices(request, env, user, url),
+      handleLiveOverview(request, env, user, url),
       handleLocationRoutes(request, env, user, url),
       handleShares(request, env, user, url),
       handleGeofences(request, env, user, url),

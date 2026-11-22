@@ -101,6 +101,7 @@ object GeofenceMonitor {
             cos(Math.toRadians(latitudeA)) *
             cos(Math.toRadians(latitudeB)) *
             sin(lonDelta / 2).pow(2.0)
-        return earthRadius * 2.0 * atan2(sqrt(a), sqrt(1.0 - a))
+        val safeA = a.coerceIn(0.0, 1.0)
+        return earthRadius * 2.0 * atan2(sqrt(safeA), sqrt(1.0 - safeA))
     }
 }
