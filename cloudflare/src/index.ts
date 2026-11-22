@@ -560,6 +560,32 @@ async function handleDevices(
   return null;
 }
 
+
+async function handleLiveOverview(
+  request: Request,
+  env: Env,
+  user: AuthUser,
+  url: URL
+): Promise<Response | null> {
+  if (url.pathname !== "/live" || request.method !== "GET") return null;
+
+  const result = await env.DB.prepare(
+    "SELECT d.id AS device_id, d.name AS device_name, d.owner_user_id, " +
+    "l.latitude, l.longitude, l.accuracy_meters, l.captured_at " +
+    "FROM devices d JOIN locations l ON l.device_id = d.id " +
+    "WHERE (d.owner_user_id = ? OR EXISTS (" +
+    "SELECT 1 FROM shares s WHERE s.device_id = d.id " +
+    "AND s.recipient_user_id = ? AND s.status = 'accepted' AND s.can_live = 1)) " +
+    "AND NOT EXISTS (" +
+    "SELECT 1 FROM locations newer WHERE newer.device_id = l.device_id " +
+    "AND (newer.captured_at > l.captured_at OR " +
+    "(newer.captured_at = l.captured_at AND newer.id > l.id))) " +
+    "ORDER BY d.name"
+  ).bind(user.id, user.id).all();
+
+  return response(request, env, { locations: result.results });
+}
+
 async function handleLocationRoutes(
   request: Request,
   env: Env,
@@ -967,7 +993,7 @@ async function routeWebSocket(
   }
 
   const room = env.LIVE_ROOMS.get(env.LIVE_ROOMS.idFromName(deviceId));
-  return room.fetch(new Request("https://live.internal/connect", request));
+  return room.fetch(request);
 }
 
 export default {
@@ -1016,6 +1042,7 @@ export default {
 
     const handlers = [
       handleDevices(request, env, user, url),
+      handleLiveOverview(request, env, user, url),
       handleLocationRoutes(request, env, user, url),
       handleShares(request, env, user, url),
       handleGeofences(request, env, user, url),
