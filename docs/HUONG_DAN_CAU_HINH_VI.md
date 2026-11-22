@@ -46,11 +46,9 @@ Nhấn biểu tượng bút chì và thay:
 Giữ nguyên tên database gps-lio-db, Worker gps-lio-api và binding LIVE_ROOMS.
 
 ### app/src/main/res/values/strings.xml
-Thay:
-- THAY_BANG_GOOGLE_WEB_CLIENT_ID bằng cùng Web Client ID.
-- THAY_SUBDOMAIN bằng subdomain Worker sau khi deploy, không xóa phần .workers.dev.
+API URL đã được cấu hình sẵn: `https://gps-lio-api.gps-lio.workers.dev`.
 
-Ví dụ URL Worker là https://gps-lio-api.abc123.workers.dev thì api_base_url phải có đúng URL đó.
+Chỉ còn thay `THAY_BANG_GOOGLE_WEB_CLIENT_ID` bằng cùng Google Web Client ID thật.
 
 Cách sửa trên điện thoại: mở tệp trên GitHub > biểu tượng bút chì > sửa > Commit changes.
 
@@ -86,10 +84,10 @@ Sau khi hoàn thành bước 3, 4, 5, 6:
 2. Chọn GPS-LIO Cloudflare deploy.
 3. Nhấn Run workflow, chọn main, rồi Run workflow.
 4. Chờ Apply D1 migrations và Deploy Worker đều thành công.
-5. Cloudflare Dashboard > Workers & Pages > gps-lio-api > Settings > Variables and Secrets.
+5. Cloudflare Dashboard > Workers & Pages > `gps-lio-api` > Settings > Variables and Secrets.
 6. Thêm Secret tên SESSION_SECRET, dùng chuỗi ngẫu nhiên tối thiểu 32 byte (khuyến nghị 64 ký tự hex trở lên). Không gửi giá trị này vào chat.
 7. Deploy Worker lại nếu Dashboard yêu cầu để phiên bản mới nhận Secret.
-8. Sao chép URL .workers.dev và điền vào api_base_url trong strings.xml.
+8. API URL đã được ghi vào `strings.xml`; không cần sửa lại URL.
 
 ## 8. Tạo khóa ký APK riêng (làm trước lần phát hành đầu tiên)
 
@@ -138,6 +136,6 @@ Không tạo các Secret trên cho đến khi bạn đã tạo và sao lưu keys
 - Android có thể trì hoãn GPS và tác vụ nền do tiết kiệm pin hoặc tùy biến của nhà sản xuất.
 - Nhóm chỉ gom thành viên/thiết bị; vào nhóm không tự động cấp quyền xem vị trí. Chủ thiết bị vẫn phải chia sẻ và người nhận phải chấp nhận.
 
-Thứ tự thực hiện: hoàn thành Bước 3-6 trước. Sau đó chạy workflow deploy theo Bước 7. Khi Worker đã xuất hiện, thêm SESSION_SECRET ở Bước 7 và deploy lại nếu Dashboard yêu cầu. Tiếp theo lấy URL Worker cập nhật vào strings.xml. Bạn không cần gửi API Token, Account ID, SESSION_SECRET hay khóa ký trong cuộc trò chuyện.
+Thứ tự thực hiện: hoàn thành Bước 3-6 trước. Sau đó chạy workflow deploy theo Bước 7. Worker đã triển khai, URL đã ghi vào `strings.xml`. Thêm SESSION_SECRET ở Bước 7 và cấu hình Google Web Client ID trước khi kiểm thử đăng nhập. Bạn không cần gửi API Token, Account ID, SESSION_SECRET hay khóa ký trong cuộc trò chuyện.
 
 Chưa build APK cho đến khi bạn gửi đúng lệnh BUILD APK.
