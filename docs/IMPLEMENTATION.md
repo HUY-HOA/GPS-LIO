@@ -21,11 +21,12 @@
 - Android Kotlin `:app:compileDebugKotlin`: đã thành công trên GitHub Actions tại commit mới nhất có sửa mã nguồn `223dfda3b0ee617568cf769bc8595f4588acaef5`.
 - Đây chỉ là kiểm tra biên dịch mã Kotlin; KHÔNG chạy `assembleDebug`, không tạo APK. Kiểm tra xóa lịch sử và mã hóa hàng đợi GPS cũng đã qua.
 - Workflow Cloudflare đã kiểm tra TypeScript và Wrangler dry-run thành công tại commit `00e13115da3778f265c4fb6a47f6d7597c3ab344`.
-- D1 `gps-lio-db` đã được tạo trong Cloudflare account GPS-LIO (APAC); Worker chưa deploy; Google OAuth chưa cấu hình; chưa đăng nhập OAuth thực tế; chưa kiểm thử trên điện thoại thật.
+- D1 `gps-lio-db` đã được tạo trong Cloudflare account GPS-LIO (APAC) và cả ba migration đã áp dụng thành công.
+- Worker đã deploy: `https://gps-lio-api.gps-lio.workers.dev`. Cần thêm `SESSION_SECRET` và Google OAuth Web Client ID trước khi đăng nhập được; chưa kiểm thử end-to-end trên điện thoại thật.
 
 ## Còn thiếu trước khi phát hành
 
-1. Google Web OAuth Client ID và hai GitHub Secrets triển khai Cloudflare. D1 `gps-lio-db` đã được tạo trong account GPS-LIO ở APAC.
+1. Google Web OAuth Client ID và Worker SESSION_SECRET. Hai GitHub Secrets Cloudflare đã hoạt động; D1 migrations và Worker đã triển khai.
 2. Deploy Worker, thêm `SESSION_SECRET`, điền URL Worker vào Android.
 3. Kiểm thử end-to-end: đăng nhập, đăng ký thiết bị, gửi GPS, nhận chia sẻ, thu hồi quyền, lịch sử và Geofence.
 4. Android chưa kết nối WebSocket trực tiếp; vị trí thiết bị khác trên bản đồ làm mới khoảng 30 giây, không phải real-time từng giây. Durable Object đã gắn phiên theo user để thu hồi đúng người khi bật WebSocket client.
