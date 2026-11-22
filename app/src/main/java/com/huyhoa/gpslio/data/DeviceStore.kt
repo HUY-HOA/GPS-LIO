@@ -6,14 +6,18 @@ import java.util.UUID
 
 object DeviceStore {
     private const val PREFS = "gps_lio_device"
-    private const val ID_KEY = "installation_id"
+    private const val ID_KEY_PREFIX = "installation_id_"
 
     fun id(context: Context): String {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val saved = prefs.getString(ID_KEY, null)
+        val accountId = SessionStore.user(context)?.optString("id")
+            ?.takeIf { !it.isNullOrBlank() } ?: "anonymous"
+        val key = ID_KEY_PREFIX + accountId
+        val saved = prefs.getString(key, null)
         if (!saved.isNullOrBlank()) return saved
+
         val created = UUID.randomUUID().toString()
-        prefs.edit().putString(ID_KEY, created).apply()
+        prefs.edit().putString(key, created).apply()
         return created
     }
 

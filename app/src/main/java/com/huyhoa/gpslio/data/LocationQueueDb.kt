@@ -16,6 +16,8 @@ data class QueuedLocation(
 class LocationQueueDb private constructor(context: Context) :
     SQLiteOpenHelper(context.applicationContext, DATABASE_NAME, null, DATABASE_VERSION) {
 
+    private val appContext = context.applicationContext
+
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             "CREATE TABLE pending_locations (" +
@@ -24,18 +26,19 @@ class LocationQueueDb private constructor(context: Context) :
                 "created_at INTEGER NOT NULL, " +
                 "account_id TEXT NOT NULL)"
         )
-        db.execSQL("CREATE INDEX idx_pending_created ON pending_locations(created_at)")
+        db.execSQL("CREATE INDEX idx_pending_account_created ON pending_locations(account_id, created_at)")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) {
             db.execSQL("ALTER TABLE pending_locations ADD COLUMN account_id TEXT NOT NULL DEFAULT ''")
-            db.execSQL("CREATE INDEX IF NOT EXISTS idx_pending_created ON pending_locations(account_id, created_at)")
+            db.execSQL("DROP INDEX IF EXISTS idx_pending_created")
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_pending_account_created ON pending_locations(account_id, created_at)")
         }
     }
 
     fun enqueue(fix: LocationFix) {
-        val accountId = SessionStore.user(context)?.optString("id").orEmpty()
+        val accountId = SessionStore.user(appContext)?.optString("id").orEmpty()
         if (accountId.isBlank()) return
 
         val payload = JSONObject()
