@@ -1,0 +1,41 @@
+# GPS-LIO
+
+Ứng dụng Android theo dõi và chia sẻ vị trí có sự đồng ý của chủ thiết bị.
+
+## Cấu hình đã chốt
+
+- Quản trị ban đầu: `phunghuyhoahaikba@gmail.com`
+- Package: `com.huyhoa.gpslio`
+- Android tối thiểu: Android 8.0 (API 26)
+- Đăng nhập: Google OAuth; tài khoản Google có thể tự đăng ký
+- Backend: Cloudflare riêng cho GPS-LIO; không dùng Firebase
+- Bản đồ: MapLibre Native, style Liberty từ OpenFreeMap; dữ liệu OpenStreetMap và ghi công OSM
+- Giao diện bản đồ: sáng/tối
+- Theo dõi: do người dùng chủ động bật; có thể chạy nền đến khi người dùng tắt, trong giới hạn Android
+- Tần suất: điều chỉnh theo chuyển động và trạng thái đứng yên
+- Chia sẻ: vị trí trực tiếp và toàn bộ lịch sử được lưu; bắt buộc chủ thiết bị đồng ý và có thể thu hồi
+- Lịch sử: lưu đến khi người dùng xóa; áp dụng hạn mức, sao lưu và cảnh báo dung lượng
+- Ngôn ngữ: tiếng Việt
+- Thông báo: thiết bị mới, yêu cầu chia sẻ, mất kết nối; không dùng Firebase Cloud Messaging, thông báo có thể trễ khi hệ điều hành giới hạn chạy nền
+- Geofence: bật, bán kính mặc định 200 m và cho phép chỉnh sửa
+- Ký APK: khóa riêng của GPS-LIO, lưu bí mật trong GitHub Secrets
+
+## Kiến trúc dự kiến
+
+- Android: Kotlin, Jetpack Compose, MapLibre, Room cho hàng đợi ngoại tuyến, foreground location service.
+- API: Cloudflare Workers.
+- Dữ liệu chính: Cloudflare D1.
+- Kết nối vị trí trực tiếp: Durable Objects/WebSocket.
+- Lưu trữ tệp/xuất lịch sử: R2 khi cần.
+- CI: GitHub Actions. Không build APK cho đến khi có lệnh chính xác `BUILD APK`.
+
+## Bảo vệ quyền riêng tư
+
+- Không cho quản trị viên bí mật bật theo dõi trên thiết bị khác.
+- Mỗi thiết bị phải tự cấp quyền hệ điều hành và chủ sở hữu phải chủ động bật chia sẻ.
+- Thu hồi chia sẻ phải ngăn truy cập mới ngay khi máy chủ nhận yêu cầu.
+- Không lưu access token, refresh token, khóa ký hoặc API secret trong mã nguồn.
+
+## Trạng thái
+
+Đây là bộ khung triển khai ban đầu. Cần cấu hình OAuth Google, tạo tài khoản/tài nguyên Cloudflare riêng, cấu hình GitHub Secrets và kiểm thử thực tế trước khi phát hành. Dịch vụ bản đồ công cộng không có cam kết SLA hoặc dung lượng vô hạn.
