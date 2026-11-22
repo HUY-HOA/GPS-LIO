@@ -4,7 +4,7 @@ Backend dự kiến chạy trong tài khoản Cloudflare riêng của GPS-LIO. K
 
 ## Giới hạn thông báo khi không dùng FCM
 
-Không có Firebase Cloud Messaging hoặc dịch vụ push tương đương. WebSocket chỉ gửi sự kiện đến những phiên đang kết nối; khi Android force-stop hoặc dừng tiến trình ứng dụng, máy chủ không thể tự đánh thức ứng dụng để hiện thông báo. Ứng dụng phải đồng bộ các sự kiện bị lỡ khi kết nối trở lại. Phần Android nhận và hiển thị sự kiện này chưa được tích hợp.
+Không có Firebase Cloud Messaging hoặc dịch vụ push tương đương. Android hiện lấy thông báo từ API `/notifications` qua WorkManager khi tác vụ đồng bộ chạy hoặc sau khi gửi GPS, rồi hiển thị thông báo cục bộ. Tác vụ nền có thể bị Android trì hoãn; khi ứng dụng bị force-stop, máy chủ không thể tự đánh thức ứng dụng. Các sự kiện bị lỡ sẽ được đồng bộ khi ứng dụng hoạt động trở lại.
 
 ## Thành phần
 
@@ -15,7 +15,7 @@ Không có Firebase Cloud Messaging hoặc dịch vụ push tương đương. We
 
 ## Trạng thái
 
-Mã nguồn API nền tảng đã được thêm, nhưng chưa deploy và chưa được kiểm thử tích hợp. Chưa có tài khoản Cloudflare riêng, D1 database ID hoặc Google OAuth client ID thực tế.
+Mã nguồn API nền tảng đã được thêm; Cloudflare TypeScript và Wrangler dry-run đã qua CI trên các commit gần nhất có thay đổi backend. Worker chưa deploy và chưa được kiểm thử tích hợp. Cần tài khoản Cloudflare riêng, D1 database ID và Google OAuth client ID thực tế.
 
 ## Cài đặt sau khi tạo tài khoản Cloudflare
 
