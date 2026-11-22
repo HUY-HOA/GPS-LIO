@@ -2,9 +2,12 @@ package com.huyhoa.gpslio.data
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.huyhoa.gpslio.location.LocationFix
 import org.json.JSONArray
 import org.json.JSONObject
@@ -45,6 +48,7 @@ object GeofenceMonitor {
         for (index in 0 until fences.length()) {
             val fence = fences.optJSONObject(index) ?: continue
             if (fence.optInt("enabled", 1) != 1) continue
+            if (fence.optString("device_id") != DeviceStore.id(context)) continue
 
             val id = fence.optString("id")
             if (id.isBlank()) continue
@@ -74,6 +78,14 @@ object GeofenceMonitor {
     }
 
     private fun showNotification(context: Context, id: Int, name: String, detail: String) {
+        if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) return
+
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(
