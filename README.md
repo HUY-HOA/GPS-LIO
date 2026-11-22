@@ -9,6 +9,7 @@
 - Android tối thiểu: Android 8.0 (API 26)
 - Đăng nhập: Google OAuth; tài khoản Google có thể tự đăng ký
 - Backend: Cloudflare riêng cho GPS-LIO; không dùng Firebase
+- Worker đã triển khai: `https://gps-lio-api.gps-lio.workers.dev`
 - Bản đồ: MapLibre Native, style Liberty từ OpenFreeMap; dữ liệu OpenStreetMap và ghi công OSM
 - Giao diện bản đồ: sáng/tối
 - Theo dõi: do người dùng chủ động bật; có thể chạy nền đến khi người dùng tắt, trong giới hạn Android
@@ -40,6 +41,6 @@ Giao diện, hướng dẫn quyền, lỗi, trạng thái theo dõi và thông b
 
 ## Trạng thái
 
-Đã có mã nguồn nền Android, API Cloudflare, migration D1 và các màn hình chính. Hàng đợi GPS cục bộ được mã hóa bằng Android Keystore; chủ thiết bị có thể xóa toàn bộ lịch sử từ màn hình Lịch sử; cảnh báo Geofence được chống hiển thị trùng giữa xử lý cục bộ và đồng bộ máy chủ. Cloudflare CI đã kiểm tra TypeScript và Wrangler dry-run thành công; Android Kotlin đã qua compile-only trên GitHub Actions tại các commit trước. Bản sửa xóa lịch sử đã qua compile-only CI tại commit `223dfda3b0ee617568cf769bc8595f4588acaef5`. Worker chưa deploy, OAuth chưa cấu hình, chưa kiểm thử trên điện thoại thật và chưa phát hành APK. Dịch vụ bản đồ công cộng không có cam kết SLA hoặc dung lượng vô hạn.
+Đã có mã nguồn nền Android, API Cloudflare, migration D1 và các màn hình chính. Hàng đợi GPS cục bộ được mã hóa bằng Android Keystore; chủ thiết bị có thể xóa toàn bộ lịch sử từ màn hình Lịch sử; cảnh báo Geofence được chống hiển thị trùng giữa xử lý cục bộ và đồng bộ máy chủ. Cloudflare CI đã kiểm tra TypeScript và Wrangler dry-run thành công; Android Kotlin đã qua compile-only trên GitHub Actions tại các commit trước. Bản sửa xóa lịch sử đã qua compile-only CI tại commit `223dfda3b0ee617568cf769bc8595f4588acaef5`. Worker và 3 D1 migrations đã triển khai thành công; cần thêm SESSION_SECRET và Google Web Client ID để đăng nhập, chưa kiểm thử end-to-end trên điện thoại thật và chưa phát hành APK. Dịch vụ bản đồ công cộng không có cam kết SLA hoặc dung lượng vô hạn.
 
 Hướng dẫn cấu hình bằng tiếng Việt: [docs/HUONG_DAN_CAU_HINH_VI.md](docs/HUONG_DAN_CAU_HINH_VI.md).
