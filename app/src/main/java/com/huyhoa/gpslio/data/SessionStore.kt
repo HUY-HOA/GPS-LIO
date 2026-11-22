@@ -44,6 +44,18 @@ object SessionStore {
             .apply()
     }
 
+    /**
+     * Encrypt queued GPS payloads with the same Android Keystore-backed AES-GCM key
+     * used for the local session. The raw coordinates are not written to SQLite.
+     */
+    fun encryptQueuePayload(value: String): String = encrypt(value)
+
+    /**
+     * Decrypt queued GPS payloads. LocationQueueDb keeps a legacy plaintext fallback
+     * only so rows created by older GPS-LIO versions can still be uploaded.
+     */
+    fun decryptQueuePayload(value: String): String = decrypt(value)
+
     private fun encrypt(value: String): String {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key())
