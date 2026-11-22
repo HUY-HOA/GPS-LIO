@@ -6,8 +6,27 @@
   "compatibility_flags": ["nodejs_compat"],
   "vars": {
     "GOOGLE_CLIENT_ID": "439668994564-0spl29th8u4lkoqku1titcre0gadd2n5.apps.googleusercontent.com",
-    "ALLOWED_ORIGIN": "*"
+    "ALLOWED_ORIGIN": "https://gps-lio.gps-lio.workers.dev",
+    "RUNTIME_ENV": "production"
   },
+  "ratelimits": [
+    {
+      "name": "AUTH_LOGIN_LIMITER",
+      "namespace_id": "62001",
+      "simple": {
+        "limit": 30,
+        "period": 60
+      }
+    },
+    {
+      "name": "USER_API_LIMITER",
+      "namespace_id": "62002",
+      "simple": {
+        "limit": 240,
+        "period": 60
+      }
+    }
+  ],
   "observability": {
     "enabled": true,
     "logs": {
