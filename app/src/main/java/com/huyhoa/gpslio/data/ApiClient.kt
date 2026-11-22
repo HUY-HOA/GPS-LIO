@@ -78,15 +78,18 @@ object ApiClient {
             )
         }
 
-    suspend fun addCurrentDeviceToGroup(context: Context, groupId: String): JSONObject =
-        withContext(Dispatchers.IO) {
-            request(
-                context,
-                "/groups/" + encodePath(groupId) + "/devices",
-                "POST",
-                body = JSONObject().put("deviceId", DeviceStore.id(context))
-            )
-        }
+    suspend fun addDeviceToGroup(
+        context: Context,
+        groupId: String,
+        deviceId: String
+    ): JSONObject = withContext(Dispatchers.IO) {
+        request(
+            context,
+            "/groups/" + encodePath(groupId) + "/devices",
+            "POST",
+            body = JSONObject().put("deviceId", deviceId)
+        )
+    }
 
     suspend fun groupDevices(context: Context, groupId: String): JSONArray =
         withContext(Dispatchers.IO) {

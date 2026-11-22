@@ -199,6 +199,9 @@ fun GpsLioApp() {
                 }
                 TAB_GROUPS -> {
                     groups = ApiClient.groups(context).toObjectList()
+                    devices = ApiClient.devices(context).toObjectList().filter {
+                        it.optString("owner_user_id") == loggedUser?.optString("id")
+                    }
                     selectedGroupDevices = emptyList()
                     selectedGroupId = ""
                 }
@@ -481,6 +484,7 @@ fun GpsLioApp() {
                                 )
                                 TAB_GROUPS -> GroupsScreen(
                                     groups = groups,
+                                    devices = devices,
                                     currentUserId = loggedUser?.optString("id").orEmpty(),
                                     groupDevices = selectedGroupDevices,
                                     selectedGroupId = selectedGroupId,
@@ -523,11 +527,11 @@ fun GpsLioApp() {
                                             }
                                         }
                                     },
-                                    onAddDevice = { groupId ->
+                                    onAddDevice = { groupId, deviceId ->
                                         scope.launch {
                                             try {
-                                                ApiClient.addCurrentDeviceToGroup(context, groupId)
-                                                message = "Đã thêm thiết bị này vào nhóm"
+                                                ApiClient.addDeviceToGroup(context, groupId, deviceId)
+                                                message = "Đã thêm thiết bị vào nhóm"
                                             } catch (error: Exception) {
                                                 message = error.message ?: "Không thêm được thiết bị"
                                             }
@@ -854,6 +858,7 @@ private fun MoreScreen(
 @Composable
 private fun GroupsScreen(
     groups: List<JSONObject>,
+    devices: List<JSONObject>,
     currentUserId: String,
     groupDevices: List<JSONObject>,
     selectedGroupId: String,
@@ -861,11 +866,14 @@ private fun GroupsScreen(
     onCreate: (String) -> Unit,
     onInvite: (String, String) -> Unit,
     onAccept: (String) -> Unit,
-    onAddDevice: (String) -> Unit,
+    onAddDevice: (String, String) -> Unit,
     onViewDevices: (String) -> Unit
 ) {
     var groupName by remember { mutableStateOf("") }
     var inviteEmail by remember { mutableStateOf("") }
+    var selectedDeviceId by remember(devices) {
+        mutableStateOf(devices.firstOrNull()?.optString("id").orEmpty())
+    }
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         Text("Nhóm", style = MaterialTheme.typography.titleLarge)
         Text(
@@ -885,6 +893,18 @@ private fun GroupsScreen(
             modifier = Modifier.fillMaxWidth()
         ) { Text("Tạo nhóm") }
 
+        Text("Chọn thiết bị thuộc tài khoản của bạn", style = MaterialTheme.typography.bodyMedium)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(devices) { device ->
+                val id = device.optString("id")
+                OutlinedButton(
+                    onClick = { selectedDeviceId = id },
+                    enabled = id != selectedDeviceId
+                ) {
+                    Text(device.optString("name", "Thiết bị"))
+                }
+            }
+        }
         OutlinedTextField(
             value = inviteEmail,
             onValueChange = { inviteEmail = it },
@@ -914,8 +934,11 @@ private fun GroupsScreen(
                             }
                             if (group.optString("owner_user_id") == currentUserId) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedButton(onClick = { onAddDevice(id) }) {
-                                        Text("Thêm thiết bị này")
+                                    OutlinedButton(
+                                        onClick = { onAddDevice(id, selectedDeviceId) },
+                                        enabled = selectedDeviceId.isNotBlank()
+                                    ) {
+                                        Text("Thêm thiết bị đã chọn")
                                     }
                                     if (inviteEmail.contains("@")) {
                                         TextButton(
