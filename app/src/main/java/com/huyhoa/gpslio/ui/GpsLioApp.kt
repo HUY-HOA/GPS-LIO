@@ -1051,7 +1051,11 @@ private fun HistoryScreen(
                 Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                     Column(Modifier.padding(10.dp)) {
                         Text(
-                            DateFormat.getDateTimeInstance().format(Date(point.optLong("captured_at"))),
+                            DateFormat.getDateTimeInstance(
+                                DateFormat.MEDIUM,
+                                DateFormat.SHORT,
+                                java.util.Locale.forLanguageTag("vi-VN")
+                            ).format(Date(point.optLong("captured_at"))),
                             style = MaterialTheme.typography.labelSmall
                         )
                         Text(
