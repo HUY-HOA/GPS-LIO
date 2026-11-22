@@ -76,7 +76,7 @@ function failure(request: Request, env: Env, message: string, status = 400) {
 
 async function readJson<T>(request: Request): Promise<T | null> {
   try {
-    return await request.json<T>();
+    return (await request.json()) as T;
   } catch {
     return null;
   }
@@ -472,8 +472,8 @@ async function handleShares(
   if (revokeMatch && request.method === "DELETE") {
     const shareId = decodeURIComponent(revokeMatch[1]);
     const share = await env.DB.prepare(
-      "SELECT id, owner_user_id FROM shares WHERE id = ?"
-    ).bind(shareId).first<{ id: string; owner_user_id: string }>();
+      "SELECT id, owner_user_id, device_id FROM shares WHERE id = ?"
+    ).bind(shareId).first<{ id: string; owner_user_id: string; device_id: string }>();
 
     if (!share || share.owner_user_id !== user.id) {
       return failure(request, env, "Chỉ chủ thiết bị được thu hồi chia sẻ", 403);
@@ -482,6 +482,9 @@ async function handleShares(
     await env.DB.prepare(
       "UPDATE shares SET status = 'revoked', revoked_at = ? WHERE id = ?"
     ).bind(Date.now(), shareId).run();
+
+    const room = env.LIVE_ROOMS.get(env.LIVE_ROOMS.idFromName(share.device_id));
+    await room.fetch("https://live.internal/close", { method: "POST" });
     return response(request, env, { id: shareId, status: "revoked" });
   }
 
@@ -576,7 +579,7 @@ async function routeWebSocket(
   }
 
   const room = env.LIVE_ROOMS.get(env.LIVE_ROOMS.idFromName(deviceId));
-  return room.fetch("https://live.internal/connect", request);
+  return room.fetch(new Request("https://live.internal/connect", request));
 }
 
 export default {
@@ -600,6 +603,10 @@ export default {
     }
 
     if (url.pathname === "/auth/google" && request.method === "POST") {
+      if (!env.SESSION_SECRET || !env.GOOGLE_CLIENT_ID ||
+          env.GOOGLE_CLIENT_ID.startsWith("REPLACE_")) {
+        return failure(request, env, "Máy chủ chưa cấu hình Google OAuth hoặc session secret", 503);
+      }
       const result = await googleLogin(request, env);
       if (result instanceof Response) return result;
       return response(request, env, {
@@ -652,6 +659,18 @@ export class LiveRoom extends DurableObject<Env> {
         }
       }
       return new Response("ok");
+    }
+
+    if (url.pathname === "/close" && request.method === "POST") {
+      for (const socket of this.sockets) {
+        try {
+          socket.close(1000, "Quyền chia sẻ đã bị thu hồi");
+        } catch {
+          // Ignore sockets that are already closed.
+        }
+      }
+      this.sockets.clear();
+      return new Response("closed");
     }
 
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
