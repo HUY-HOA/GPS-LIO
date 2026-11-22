@@ -74,6 +74,7 @@ private const val TAB_HISTORY = 3
 private const val TAB_GEOFENCES = 4
 private const val TAB_GROUPS = 5
 private const val TAB_ADMIN = 6
+private const val TAB_MORE = 7
 
 @Composable
 fun GpsLioApp() {
@@ -242,22 +243,24 @@ fun GpsLioApp() {
                 Scaffold(
                     bottomBar = {
                         NavigationBar {
-                            val tabs = mutableListOf(
+                            val tabs = listOf(
                                 "Bản đồ" to "⌖",
                                 "Thiết bị" to "▣",
                                 "Chia sẻ" to "⇄",
                                 "Lịch sử" to "◷",
-                                "Vùng báo" to "◎",
-                                "Nhóm" to "♙"
+                                "Khác" to "⋯"
                             )
-                            if (loggedUser?.optString("role") == "admin") {
-                                tabs += "Quản trị" to "⚙"
-                            }
+                            val activeTab = if (
+                                selectedTab == TAB_GEOFENCES ||
+                                selectedTab == TAB_GROUPS ||
+                                selectedTab == TAB_ADMIN
+                            ) TAB_MORE else selectedTab
                             tabs.forEachIndexed { index, item ->
-                                val tabIndex = if (index == 5) TAB_GROUPS else if (index == 6) TAB_ADMIN else index
                                 NavigationBarItem(
-                                    selected = selectedTab == tabIndex,
-                                    onClick = { selectedTab = tabIndex },
+                                    selected = activeTab == index,
+                                    onClick = {
+                                        selectedTab = if (index == 4) TAB_MORE else index
+                                    },
                                     icon = { Text(item.second) },
                                     label = { Text(item.first) }
                                 )
@@ -555,6 +558,12 @@ fun GpsLioApp() {
                                         }
                                     }
                                 )
+                                TAB_MORE -> MoreScreen(
+                                    isAdmin = loggedUser?.optString("role") == "admin",
+                                    onOpenGeofences = { selectedTab = TAB_GEOFENCES },
+                                    onOpenGroups = { selectedTab = TAB_GROUPS },
+                                    onOpenAdmin = { selectedTab = TAB_ADMIN }
+                                )
                             }
                         }
                     }
@@ -790,6 +799,57 @@ private fun SharesScreen(
     }
 }
 
+
+@Composable
+private fun MoreScreen(
+    isAdmin: Boolean,
+    onOpenGeofences: () -> Unit,
+    onOpenGroups: () -> Unit,
+    onOpenAdmin: () -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text("Khác", style = MaterialTheme.typography.titleLarge)
+        Text(
+            "Các công cụ quản lý bổ sung của GPS-LIO.",
+            style = MaterialTheme.typography.bodySmall
+        )
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp)) {
+                Text("Vùng cảnh báo", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Tạo vùng quanh vị trí và nhận cảnh báo khi thiết bị đi vào hoặc rời vùng.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                OutlinedButton(onClick = onOpenGeofences) { Text("Mở vùng cảnh báo") }
+            }
+        }
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp)) {
+                Text("Nhóm", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Gom thành viên và thiết bị. Quyền xem vị trí vẫn cần chia sẻ riêng.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                OutlinedButton(onClick = onOpenGroups) { Text("Mở quản lý nhóm") }
+            }
+        }
+        if (isAdmin) {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp)) {
+                    Text("Quản trị", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Xem danh sách tài khoản và thiết bị.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    OutlinedButton(onClick = onOpenAdmin) { Text("Mở quản trị") }
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun GroupsScreen(
