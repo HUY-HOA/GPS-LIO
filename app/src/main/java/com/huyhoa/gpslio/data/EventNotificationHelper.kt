@@ -8,11 +8,29 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import java.nio.charset.StandardCharsets
+import java.util.UUID
 
 object EventNotificationHelper {
     private const val CHANNEL_ID = "gps_lio_account_events"
+    private const val PREFS = "gps_lio_notification_dedupe"
+    private const val DEDUPE_PREFIX = "shown_"
+    private const val MAX_DEDUPE_ITEMS = 500
 
-    fun show(context: Context, id: String, title: String, body: String): Boolean {
+    /**
+     * Displays a local notification. When dedupeKey is supplied, the same event
+     * received locally and later from Cloudflare is shown only once.
+     *
+     * Returns true when the event is already shown or has now been displayed.
+     * Returns false only when Android notification permission is not available.
+     */
+    fun show(
+        context: Context,
+        id: String,
+        title: String,
+        body: String,
+        dedupeKey: String? = null
+    ): Boolean {
         if (
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(
@@ -20,6 +38,12 @@ object EventNotificationHelper {
                 Manifest.permission.POST_NOTIFICATIONS
             ) != PackageManager.PERMISSION_GRANTED
         ) return false
+
+        val preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val storedKey = dedupeKey?.let(::dedupePreferenceKey)
+        if (storedKey != null && preferences.contains(storedKey)) {
+            return true
+        }
 
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -32,6 +56,7 @@ object EventNotificationHelper {
             )
         }
 
+        val notificationId = dedupeKey?.let(::stableNotificationId) ?: id.hashCode()
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle(title)
@@ -39,7 +64,29 @@ object EventNotificationHelper {
             .setAutoCancel(true)
             .build()
 
-        manager.notify(id.hashCode(), notification)
+        manager.notify(notificationId, notification)
+
+        if (storedKey != null) {
+            val editor = preferences.edit().putLong(storedKey, System.currentTimeMillis())
+            val oldKeys = preferences.all
+                .filterKeys { it.startsWith(DEDUPE_PREFIX) }
+                .entries
+                .sortedBy { (key, value) -> (value as? Long) ?: 0L }
+            if (oldKeys.size >= MAX_DEDUPE_ITEMS) {
+                oldKeys.take(oldKeys.size - MAX_DEDUPE_ITEMS + 1)
+                    .forEach { (key, _) -> editor.remove(key) }
+            }
+            editor.apply()
+        }
         return true
     }
+
+    private fun dedupePreferenceKey(value: String): String =
+        DEDUPE_PREFIX + UUID.nameUUIDFromBytes(
+            value.toByteArray(StandardCharsets.UTF_8)
+        ).toString()
+
+    private fun stableNotificationId(value: String): Int =
+        UUID.nameUUIDFromBytes(value.toByteArray(StandardCharsets.UTF_8))
+            .hashCode() and 0x7fffffff
 }
