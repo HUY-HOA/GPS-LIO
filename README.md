@@ -20,6 +20,8 @@
 - Geofence: bật, bán kính mặc định 200 m và cho phép chỉnh sửa
 - Ký APK: khóa riêng của GPS-LIO, lưu bí mật trong GitHub Secrets
 
+Giao diện, hướng dẫn quyền, lỗi, trạng thái theo dõi và thông báo do GPS-LIO tạo ra luôn dùng tiếng Việt, không phụ thuộc ngôn ngữ hệ thống. Xem [quy tắc ngôn ngữ mặc định](docs/NGON_NGU_MAC_DINH_VI.md).
+
 ## Kiến trúc dự kiến
 
 - Android: Kotlin, Jetpack Compose, MapLibre, SQLite cục bộ cho hàng đợi ngoại tuyến, foreground location service.
