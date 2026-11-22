@@ -159,6 +159,11 @@ object ApiClient {
             ).optJSONObject("location") ?: JSONObject()
         }
 
+    suspend fun liveLocations(context: Context): JSONArray =
+        withContext(Dispatchers.IO) {
+            request(context, "/live", "GET").optJSONArray("locations") ?: JSONArray()
+        }
+
     suspend fun geofences(context: Context): JSONArray = withContext(Dispatchers.IO) {
         val result = request(context, "/geofences", "GET").optJSONArray("geofences") ?: JSONArray()
         GeofenceMonitor.cache(context, result)
