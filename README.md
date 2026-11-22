@@ -4,7 +4,7 @@
 
 ## Cấu hình đã chốt
 
-- Quản trị ban đầu: `phunghuyhoahaikba@gmail.com`
+- Quản trị ban đầu: `phunghuyhoahkb@gmail.com`
 - Package: `com.huyhoa.gpslio`
 - Android tối thiểu: Android 8.0 (API 26)
 - Đăng nhập: Google OAuth; tài khoản Google có thể tự đăng ký
