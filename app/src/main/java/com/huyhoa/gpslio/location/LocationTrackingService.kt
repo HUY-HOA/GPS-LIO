@@ -22,6 +22,7 @@ import com.huyhoa.gpslio.MainActivity
 import com.huyhoa.gpslio.data.GeofenceMonitor
 import com.huyhoa.gpslio.data.LocationQueueDb
 import com.huyhoa.gpslio.data.SyncScheduler
+import com.huyhoa.gpslio.data.SessionStore
 import java.util.UUID
 
 class LocationTrackingService : Service(), LocationListener {
@@ -51,6 +52,11 @@ class LocationTrackingService : Service(), LocationListener {
 
     private fun startTracking() {
         if (TrackingState.isTracking.value) return
+        if (SessionStore.token(this).isNullOrBlank()) {
+            TrackingState.setStatus("Hãy đăng nhập trước khi bật theo dõi")
+            stopSelf()
+            return
+        }
 
         val fineGranted = ContextCompat.checkSelfPermission(
             this,

@@ -322,7 +322,7 @@ fun GpsLioApp() {
                                 TAB_DEVICES -> DevicesScreen(
                                     devices = devices,
                                     ownId = DeviceStore.id(context),
-                                    pendingCount = LocationQueueDb.get(context).count(),
+                                    pendingCount = LocationQueueDb.get(context).count(loggedUser?.optString("id").orEmpty()),
                                     onRefresh = {
                                         scope.launch {
                                             runCatching {

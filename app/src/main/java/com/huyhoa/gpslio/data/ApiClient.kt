@@ -251,9 +251,12 @@ object ApiClient {
                 .put("deviceModel", DeviceStore.model())
         )
 
+        val accountId = SessionStore.user(context)?.optString("id").orEmpty()
+        if (accountId.isBlank()) return
+
         val queue = LocationQueueDb.get(context)
         while (true) {
-            val batch = queue.nextBatch(100)
+            val batch = queue.nextBatch(accountId, 100)
             if (batch.isEmpty()) break
 
             val locations = JSONArray()
