@@ -2,5 +2,5 @@
 <resources>
     <string name="app_name">GPS-LIO</string>
     <string name="default_web_client_id">THAY_BANG_GOOGLE_WEB_CLIENT_ID</string>
-    <string name="api_base_url">https://gps-lio-api.THAY_SUBDOMAIN.workers.dev</string>
+    <string name="api_base_url">https://gps-lio-api.gps-lio.workers.dev</string>
 </resources>
