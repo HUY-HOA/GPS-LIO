@@ -1,3 +1,8 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+
 
 val gpsLioSigningPath = System.getenv("GPS_LIO_KEYSTORE_PATH")
 val gpsLioStorePassword = System.getenv("GPS_LIO_KEYSTORE_PASSWORD")
@@ -13,11 +18,6 @@ if (gpsLioSigningConfigured) {
     ) {
         "GPS-LIO release signing secrets are incomplete"
     }
-}
-
-plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.plugin.compose")
 }
 
 android {
