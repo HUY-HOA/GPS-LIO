@@ -26,7 +26,7 @@
     {
       "binding": "DB",
       "database_name": "gps-lio-db",
-      "database_id": "REPLACE_WITH_D1_DATABASE_ID",
+      "database_id": "0d431d34-4356-4500-a76c-d2ddf51b5c05",
       "migrations_dir": "migrations"
     }
   ],
