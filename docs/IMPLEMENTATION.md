@@ -9,10 +9,10 @@
 - Lọc tần suất theo di chuyển/đứng yên; GPS ngoại tuyến được lưu trong SQLite và WorkManager đồng bộ khi có mạng.
 - Hàng đợi, mã thiết bị và trạng thái vùng địa lý được tách theo tài khoản/thiết bị.
 - Backend Cloudflare Worker/D1 cho tài khoản, thiết bị, vị trí, chia sẻ, lịch sử, nhóm, thông báo và Geofence.
-- Chia sẻ vị trí yêu cầu người nhận chấp nhận; cả chủ thiết bị và người nhận có thể dừng chia sẻ.
+- Chia sẻ vị trí yêu cầu người nhận chấp nhận; cả chủ thiết bị và người nhận có thể dừng chia sẻ. Khi thu hồi, chỉ phiên xem của người nhận bị đóng.
 - Lịch sử nhiều thiết bị, phân trang; màn hình nhóm; màn hình quản trị chỉ đọc.
 - Bản đồ cập nhật thiết bị được phép qua endpoint tổng hợp khoảng 30 giây/lần.
-- Geofence 50–2000 m, mặc định 200 m, cảnh báo vào/ra khi thiết bị đang thu thập vị trí.
+- Geofence 50–2000 m, mặc định 200 m; Worker đánh giá các điểm GPS được đồng bộ, lưu trạng thái để tránh cảnh báo trùng và tạo thông báo vào/ra vùng.
 - Hướng dẫn cấu hình tiếng Việt: `docs/HUONG_DAN_CAU_HINH_VI.md`.
 
 ## Kiểm tra tự động
@@ -20,6 +20,7 @@
 - Cloudflare TypeScript + Wrangler dry-run: đã thành công trên GitHub Actions.
 - Android Kotlin `:app:compileDebugKotlin`: đã thành công trên GitHub Actions tại commit `6b3c5d743e41d0e41717280d6f4b3a152feadfa6`.
 - Đây chỉ là kiểm tra biên dịch mã Kotlin; KHÔNG chạy `assembleDebug`, không tạo APK.
+- Workflow Cloudflare đã kiểm tra TypeScript và Wrangler dry-run thành công sau khi bổ sung xử lý Geofence; thay đổi WebSocket thu hồi theo từng người đang được CI kiểm tra.
 - Chưa deploy Cloudflare Worker/D1; chưa đăng nhập OAuth thực tế; chưa kiểm thử trên điện thoại thật.
 
 ## Còn thiếu trước khi phát hành
@@ -27,7 +28,7 @@
 1. Tài khoản Cloudflare riêng, D1 ID, Google Web OAuth Client ID và GitHub Secrets.
 2. Deploy Worker, thêm `SESSION_SECRET`, điền URL Worker vào Android.
 3. Kiểm thử end-to-end: đăng nhập, đăng ký thiết bị, gửi GPS, nhận chia sẻ, thu hồi quyền, lịch sử và Geofence.
-4. Android chưa kết nối WebSocket trực tiếp; vị trí thiết bị khác trên bản đồ làm mới khoảng 30 giây, không phải real-time từng giây.
+4. Android chưa kết nối WebSocket trực tiếp; vị trí thiết bị khác trên bản đồ làm mới khoảng 30 giây, không phải real-time từng giây. Durable Object đã gắn phiên theo user để thu hồi đúng người khi bật WebSocket client.
 5. Thông báo không dùng FCM; app kiểm tra định kỳ và không thể được máy chủ đánh thức sau khi Android force-stop.
 6. Quản trị hiện xem danh sách tài khoản/thiết bị; chưa có chức năng khóa/xóa người dùng.
 7. Nhóm chỉ gom thành viên/thiết bị; không tự cấp quyền xem vị trí.
