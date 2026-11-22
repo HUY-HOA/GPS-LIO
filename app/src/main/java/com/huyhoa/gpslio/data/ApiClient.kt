@@ -24,9 +24,6 @@ object ApiClient {
                 result.getString("token"),
                 result.getJSONObject("user")
             )
-            runCatching { registerCurrentDevice(context) }
-            runCatching { geofences(context) }
-            SyncScheduler.enqueue(context)
             result.getJSONObject("user")
         }
 
@@ -195,13 +192,13 @@ object ApiClient {
         for (index in 0 until result.length()) {
             val item = result.optJSONObject(index) ?: continue
             val id = item.optString("id")
-            EventNotificationHelper.show(
+            val displayed = EventNotificationHelper.show(
                 context,
                 id,
                 item.optString("title", "GPS-LIO"),
                 item.optString("body")
             )
-            if (id.isNotBlank()) {
+            if (displayed && id.isNotBlank()) {
                 request(
                     context,
                     "/notifications/" + encodePath(id) + "/read",

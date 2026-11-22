@@ -20,16 +20,22 @@ object GeofenceMonitor {
     private const val STATE_PREFIX = "inside_"
     private const val CHANNEL_ID = "gps_lio_geofence_events"
 
+    private fun cacheKey(context: Context): String =
+        CACHE_KEY + "_" + DeviceStore.id(context)
+
+    private fun stateKey(context: Context, fenceId: String): String =
+        STATE_PREFIX + DeviceStore.id(context) + "_" + fenceId
+
     fun cache(context: Context, fences: JSONArray) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
-            .putString(CACHE_KEY, fences.toString())
+            .putString(cacheKey(context), fences.toString())
             .apply()
     }
 
     fun cached(context: Context): JSONArray {
         val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(CACHE_KEY, null) ?: return JSONArray()
+            .getString(cacheKey(context), null) ?: return JSONArray()
         return runCatching { JSONArray(raw) }.getOrElse { JSONArray() }
     }
 
@@ -50,7 +56,7 @@ object GeofenceMonitor {
                 fence.optDouble("longitude")
             )
             val inside = distance <= fence.optDouble("radius_meters", 200.0)
-            val stateKey = STATE_PREFIX + id
+            val stateKey = stateKey(context, id)
             val hadPreviousState = prefs.contains(stateKey)
             val previousInside = prefs.getBoolean(stateKey, false)
 

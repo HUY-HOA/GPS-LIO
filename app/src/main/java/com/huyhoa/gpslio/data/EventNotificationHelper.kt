@@ -12,14 +12,14 @@ import androidx.core.content.ContextCompat
 object EventNotificationHelper {
     private const val CHANNEL_ID = "gps_lio_account_events"
 
-    fun show(context: Context, id: String, title: String, body: String) {
+    fun show(context: Context, id: String, title: String, body: String): Boolean {
         if (
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(
                 context,
                 Manifest.permission.POST_NOTIFICATIONS
             ) != PackageManager.PERMISSION_GRANTED
-        ) return
+        ) return false
 
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -40,5 +40,6 @@ object EventNotificationHelper {
             .build()
 
         manager.notify(id.hashCode(), notification)
+        return true
     }
 }

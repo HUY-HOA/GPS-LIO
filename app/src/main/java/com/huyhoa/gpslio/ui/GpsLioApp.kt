@@ -104,14 +104,31 @@ fun GpsLioApp() {
     val lastFix by TrackingState.lastFix.collectAsState()
     val status by TrackingState.status.collectAsState()
 
+    LaunchedEffect(loggedUser) {
+        if (loggedUser != null) {
+            try {
+                ApiClient.registerCurrentDevice(context)
+                runCatching { ApiClient.geofences(context) }
+                SyncScheduler.enqueue(context)
+            } catch (error: Exception) {
+                message = "Đăng nhập được nhưng chưa đăng ký được thiết bị: " +
+                    (error.message ?: "Lỗi máy chủ")
+            }
+        }
+    }
+
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { results ->
         val granted = results[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             results[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        if (granted) {
+        val notificationsGranted = Build.VERSION < Build.VERSION_CODES.TIRAMISU ||
+            results[Manifest.permission.POST_NOTIFICATIONS] == true
+        if (!notificationsGranted) {
+            message = "Cần cho phép thông báo để hiển thị trạng thái theo dõi minh bạch. Hãy bật quyền thông báo trong Cài đặt."
+        } else if (granted) {
             LocationTrackingService.start(context)
-            message = "Đã bật theo dõi. Dịch vụ sẽ tiếp tục hiển thị thông báo khi chạy nền."
+            message = "Đã bật theo dõi. Thông báo trạng thái sẽ hiển thị khi dịch vụ chạy nền."
         } else {
             message = "Bạn chưa cấp quyền vị trí. GPS-LIO chưa bắt đầu theo dõi."
         }
@@ -207,7 +224,7 @@ fun GpsLioApp() {
                                 val googleToken = GoogleSignInHelper.getIdToken(context)
                                 loggedUser = ApiClient.loginGoogle(context, googleToken)
                                 selectedTab = TAB_MAP
-                                message = "Đăng nhập thành công. Thiết bị này đã được đăng ký."
+                                message = "Đăng nhập thành công. Đang hoàn tất đăng ký thiết bị."
                             } catch (error: Exception) {
                                 message = error.message ?: "Đăng nhập chưa thành công"
                             } finally {
