@@ -112,8 +112,15 @@ fun GpsLioApp() {
                 runCatching { ApiClient.geofences(context) }
                 SyncScheduler.enqueue(context)
             } catch (error: Exception) {
-                message = "Đăng nhập được nhưng chưa đăng ký được thiết bị: " +
-                    (error.message ?: "Lỗi máy chủ")
+                if (error is ApiClient.ApiException && error.statusCode == 401) {
+                    LocationTrackingService.stop(context)
+                    SessionStore.clear(context)
+                    loggedUser = null
+                    message = "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."
+                } else {
+                    message = "Đăng nhập được nhưng chưa đăng ký được thiết bị: " +
+                        (error.message ?: "Lỗi máy chủ")
+                }
             }
         }
     }
@@ -123,7 +130,7 @@ fun GpsLioApp() {
     ) { results ->
         val granted = results[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             results[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        val notificationsGranted = Build.VERSION < Build.VERSION_CODES.TIRAMISU ||
+        val notificationsGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
             results[Manifest.permission.POST_NOTIFICATIONS] == true
         if (!notificationsGranted) {
             message = "Cần cho phép thông báo để hiển thị trạng thái theo dõi minh bạch. Hãy bật quyền thông báo trong Cài đặt."
