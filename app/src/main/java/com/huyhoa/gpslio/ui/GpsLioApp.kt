@@ -1,8 +1,11 @@
 package com.huyhoa.gpslio.ui
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -15,53 +18,109 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.weight
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.huyhoa.gpslio.auth.GoogleSignInHelper
+import com.huyhoa.gpslio.data.ApiClient
+import com.huyhoa.gpslio.data.DeviceStore
+import com.huyhoa.gpslio.data.LocationQueueDb
+import com.huyhoa.gpslio.data.SessionStore
+import com.huyhoa.gpslio.data.SyncScheduler
 import com.huyhoa.gpslio.location.LocationTrackingService
 import com.huyhoa.gpslio.location.TrackingState
 import com.huyhoa.gpslio.map.LibertyMap
-import java.text.DateFormat
-import java.util.Date
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+
+private const val TAB_MAP = 0
+private const val TAB_DEVICES = 1
+private const val TAB_SHARES = 2
+private const val TAB_HISTORY = 3
+private const val TAB_GEOFENCES = 4
 
 @Composable
 fun GpsLioApp() {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var loggedUser by remember { mutableStateOf(SessionStore.user(context)) }
     var darkMode by remember { mutableStateOf(false) }
+    var selectedTab by remember { mutableStateOf(TAB_MAP) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    var devices by remember { mutableStateOf(emptyList<JSONObject>()) }
+    var shares by remember { mutableStateOf(emptyList<JSONObject>()) }
+    var history by remember { mutableStateOf(emptyList<JSONObject>()) }
+    var geofences by remember { mutableStateOf(emptyList<JSONObject>()) }
+
     val tracking by TrackingState.isTracking.collectAsState()
     val lastFix by TrackingState.lastFix.collectAsState()
     val status by TrackingState.status.collectAsState()
 
-    val permissionLauncher = rememberLauncherForActivityResult(
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
-    ) {
-        val fineGranted = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.ACCESS_FINE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
-        val coarseGranted = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.ACCESS_COARSE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
-
-        if (fineGranted || coarseGranted) {
+    ) { results ->
+        val granted = results[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            results[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (granted) {
             LocationTrackingService.start(context)
+            message = "Đã bật theo dõi. Dịch vụ sẽ tiếp tục hiển thị thông báo khi chạy nền."
+        } else {
+            message = "Bạn chưa cấp quyền vị trí. GPS-LIO chưa bắt đầu theo dõi."
+        }
+    }
+
+    LaunchedEffect(loggedUser, selectedTab) {
+        if (loggedUser == null) return@LaunchedEffect
+        try {
+            when (selectedTab) {
+                TAB_DEVICES -> {
+                    val result = ApiClient.devices(context)
+                    devices = result.toObjectList()
+                }
+                TAB_SHARES -> {
+                    val result = ApiClient.shares(context)
+                    shares = result.toObjectList()
+                }
+                TAB_HISTORY -> {
+                    val result = ApiClient.history(context, DeviceStore.id(context), 100)
+                    history = result.toObjectList()
+                }
+                TAB_GEOFENCES -> {
+                    val result = ApiClient.geofences(context)
+                    geofences = result.toObjectList()
+                }
+            }
+        } catch (error: Exception) {
+            message = error.message ?: "Không tải được dữ liệu từ máy chủ"
         }
     }
 
@@ -69,104 +128,522 @@ fun GpsLioApp() {
         colorScheme = if (darkMode) darkColorScheme() else lightColorScheme()
     ) {
         Surface(modifier = Modifier.fillMaxSize()) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column {
-                        Text("GPS-LIO", style = MaterialTheme.typography.titleLarge)
-                        Text(
-                            "Chia sẻ vị trí có sự đồng ý",
-                            style = MaterialTheme.typography.bodySmall
-                        )
+            if (loggedUser == null) {
+                LoginScreen(
+                    busy = busy,
+                    message = message,
+                    onLogin = {
+                        scope.launch {
+                            busy = true
+                            message = ""
+                            try {
+                                val googleToken = GoogleSignInHelper.getIdToken(context)
+                                loggedUser = ApiClient.loginGoogle(context, googleToken)
+                                selectedTab = TAB_MAP
+                                message = "Đăng nhập thành công. Thiết bị này đã được đăng ký."
+                            } catch (error: Exception) {
+                                message = error.message ?: "Đăng nhập chưa thành công"
+                            } finally {
+                                busy = false
+                            }
+                        }
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Tối", style = MaterialTheme.typography.labelMedium)
-                        Switch(
-                            checked = darkMode,
-                            onCheckedChange = { darkMode = it }
-                        )
+                )
+            } else {
+                Scaffold(
+                    bottomBar = {
+                        NavigationBar {
+                            val tabs = listOf(
+                                "Bản đồ" to "⌖",
+                                "Thiết bị" to "▣",
+                                "Chia sẻ" to "⇄",
+                                "Lịch sử" to "◷",
+                                "Vùng báo" to "◎"
+                            )
+                            tabs.forEachIndexed { index, item ->
+                                NavigationBarItem(
+                                    selected = selectedTab == index,
+                                    onClick = { selectedTab = index },
+                                    icon = { Text(item.second) },
+                                    label = { Text(item.first) }
+                                )
+                            }
+                        }
                     }
-                }
-
-                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    LibertyMap(
-                        darkMode = darkMode,
-                        modifier = Modifier.fillMaxSize()
-                    )
-
-                    Card(
+                ) { padding ->
+                    Column(
                         modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .padding(14.dp)
+                            .fillMaxSize()
+                            .padding(padding)
                     ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Text(
-                                text = status,
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            Spacer(modifier = Modifier.height(5.dp))
-                            Text(
-                                text = lastFix?.let {
-                                    "Vĩ độ: " + it.latitude + " · Kinh độ: " + it.longitude
-                                } ?: "Chưa có tọa độ được ghi nhận",
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                            lastFix?.let {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("GPS-LIO", style = MaterialTheme.typography.titleLarge)
                                 Text(
-                                    text = "Độ chính xác: " + it.accuracyMeters +
-                                        " m · " + DateFormat.getDateTimeInstance().format(
-                                        Date(it.capturedAtMillis)
-                                    ),
+                                    loggedUser?.optString("email").orEmpty(),
                                     style = MaterialTheme.typography.bodySmall
                                 )
                             }
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                "Bản đồ: OpenFreeMap · Dữ liệu: © OpenStreetMap contributors",
-                                style = MaterialTheme.typography.labelSmall
+                            Text("Tối", style = MaterialTheme.typography.labelSmall)
+                            Switch(
+                                checked = darkMode,
+                                onCheckedChange = { darkMode = it }
                             )
-                        }
-                    }
-                }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Button(
-                        modifier = Modifier.weight(1f),
-                        enabled = !tracking,
-                        onClick = {
-                            val permissions = mutableListOf(
-                                Manifest.permission.ACCESS_FINE_LOCATION,
-                                Manifest.permission.ACCESS_COARSE_LOCATION
-                            )
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                permissions += Manifest.permission.POST_NOTIFICATIONS
+                            TextButton(
+                                onClick = {
+                                    LocationTrackingService.stop(context)
+                                    SessionStore.clear(context)
+                                    loggedUser = null
+                                    message = "Bạn đã đăng xuất"
+                                }
+                            ) {
+                                Text("Thoát")
                             }
-                            permissionLauncher.launch(permissions.toTypedArray())
                         }
-                    ) {
-                        Text("Bật theo dõi")
-                    }
 
-                    Button(
-                        modifier = Modifier.weight(1f),
-                        enabled = tracking,
-                        onClick = { LocationTrackingService.stop(context) }
-                    ) {
-                        Text("Dừng theo dõi")
+                        if (message.isNotBlank()) {
+                            Text(
+                                message,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                                color = MaterialTheme.colorScheme.primary,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                        ) {
+                            when (selectedTab) {
+                                TAB_MAP -> MapScreen(
+                                    darkMode = darkMode,
+                                    tracking = tracking,
+                                    lastFix = lastFix,
+                                    status = status,
+                                    onStart = {
+                                        val permissions = mutableListOf(
+                                            Manifest.permission.ACCESS_FINE_LOCATION,
+                                            Manifest.permission.ACCESS_COARSE_LOCATION
+                                        )
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                            permissions += Manifest.permission.POST_NOTIFICATIONS
+                                        }
+                                        locationPermissionLauncher.launch(permissions.toTypedArray())
+                                    },
+                                    onStop = { LocationTrackingService.stop(context) },
+                                    onBackgroundPermission = {
+                                        val intent = Intent(
+                                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                            Uri.parse("package:" + context.packageName)
+                                        )
+                                        context.startActivity(intent)
+                                    }
+                                )
+                                TAB_DEVICES -> DevicesScreen(
+                                    devices = devices,
+                                    ownId = DeviceStore.id(context),
+                                    pendingCount = LocationQueueDb.get(context).count(),
+                                    onRefresh = {
+                                        scope.launch {
+                                            runCatching {
+                                                devices = ApiClient.devices(context).toObjectList()
+                                            }.onFailure { message = it.message ?: "Lỗi tải thiết bị" }
+                                        }
+                                    },
+                                    onSync = {
+                                        SyncScheduler.enqueue(context)
+                                        message = "Đã đưa yêu cầu đồng bộ vào hàng đợi"
+                                    }
+                                )
+                                TAB_SHARES -> SharesScreen(
+                                    shares = shares,
+                                    currentUserId = loggedUser?.optString("id").orEmpty(),
+                                    onCreate = { email ->
+                                        scope.launch {
+                                            busy = true
+                                            try {
+                                                ApiClient.createShare(context, email)
+                                                shares = ApiClient.shares(context).toObjectList()
+                                                message = "Đã gửi lời mời. Người nhận cần đăng nhập và chấp nhận."
+                                            } catch (error: Exception) {
+                                                message = error.message ?: "Không gửi được lời mời"
+                                            } finally {
+                                                busy = false
+                                            }
+                                        }
+                                    },
+                                    onAccept = { id ->
+                                        scope.launch {
+                                            try {
+                                                ApiClient.acceptShare(context, id)
+                                                shares = ApiClient.shares(context).toObjectList()
+                                                message = "Đã chấp nhận chia sẻ"
+                                            } catch (error: Exception) {
+                                                message = error.message ?: "Không chấp nhận được"
+                                            }
+                                        }
+                                    },
+                                    onRevoke = { id ->
+                                        scope.launch {
+                                            try {
+                                                ApiClient.revokeShare(context, id)
+                                                shares = ApiClient.shares(context).toObjectList()
+                                                message = "Đã thu hồi quyền chia sẻ"
+                                            } catch (error: Exception) {
+                                                message = error.message ?: "Không thu hồi được"
+                                            }
+                                        }
+                                    },
+                                    busy = busy
+                                )
+                                TAB_HISTORY -> HistoryScreen(history = history)
+                                TAB_GEOFENCES -> GeofenceScreen(
+                                    fences = geofences,
+                                    hasLocation = lastFix != null,
+                                    onCreate = { name ->
+                                        val fix = lastFix
+                                        if (fix == null) {
+                                            message = "Cần lấy được vị trí hiện tại trước khi tạo vùng"
+                                        } else {
+                                            scope.launch {
+                                                busy = true
+                                                try {
+                                                    ApiClient.createGeofence(
+                                                        context,
+                                                        name,
+                                                        fix.latitude,
+                                                        fix.longitude,
+                                                        200.0
+                                                    )
+                                                    geofences = ApiClient.geofences(context).toObjectList()
+                                                    message = "Đã tạo vùng cảnh báo bán kính 200 m"
+                                                } catch (error: Exception) {
+                                                    message = error.message ?: "Không tạo được vùng cảnh báo"
+                                                } finally {
+                                                    busy = false
+                                                }
+                                            }
+                                        }
+                                    },
+                                    onDelete = { id ->
+                                        scope.launch {
+                                            try {
+                                                ApiClient.deleteGeofence(context, id)
+                                                geofences = ApiClient.geofences(context).toObjectList()
+                                                message = "Đã xóa vùng cảnh báo"
+                                            } catch (error: Exception) {
+                                                message = error.message ?: "Không xóa được vùng cảnh báo"
+                                            }
+                                        }
+                                    },
+                                    busy = busy
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
     }
 }
+
+@Composable
+private fun LoginScreen(
+    busy: Boolean,
+    message: String,
+    onLogin: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text("GPS-LIO", style = MaterialTheme.typography.headlineLarge)
+        Spacer(Modifier.height(10.dp))
+        Text(
+            "Theo dõi và chia sẻ vị trí theo quyền cho phép",
+            style = MaterialTheme.typography.bodyLarge
+        )
+        Spacer(Modifier.height(16.dp))
+        Text(
+            "Ứng dụng chỉ lấy vị trí khi bạn chủ động bật theo dõi. Chủ thiết bị có thể dừng bất cứ lúc nào và phải chấp nhận chia sẻ trước khi người khác được xem.",
+            style = MaterialTheme.typography.bodyMedium
+        )
+        Spacer(Modifier.height(20.dp))
+        Button(onClick = onLogin, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+            if (busy) CircularProgressIndicator() else Text("Đăng nhập bằng Google")
+        }
+        if (message.isNotBlank()) {
+            Spacer(Modifier.height(12.dp))
+            Text(message, color = MaterialTheme.colorScheme.error)
+        }
+    }
+}
+
+@Composable
+private fun MapScreen(
+    darkMode: Boolean,
+    tracking: Boolean,
+    lastFix: com.huyhoa.gpslio.location.LocationFix?,
+    status: String,
+    onStart: () -> Unit,
+    onStop: () -> Unit,
+    onBackgroundPermission: () -> Unit
+) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            LibertyMap(
+                darkMode = darkMode,
+                lastFix = lastFix,
+                modifier = Modifier.fillMaxSize()
+            )
+            Card(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(12.dp)
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text(status, style = MaterialTheme.typography.titleMedium)
+                    if (lastFix != null) {
+                        Text(
+                            "Vĩ độ: " + lastFix.latitude + " · Kinh độ: " + lastFix.longitude,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Text(
+                            "Sai số GPS: " + lastFix.accuracyMeters + " m",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    } else {
+                        Text("Chưa ghi nhận vị trí", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Bản đồ OpenFreeMap · Dữ liệu © OpenStreetMap contributors",
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Button(
+                onClick = onStart,
+                enabled = !tracking,
+                modifier = Modifier.weight(1f)
+            ) {
+                Text("Bật theo dõi")
+            }
+            Button(
+                onClick = onStop,
+                enabled = tracking,
+                modifier = Modifier.weight(1f)
+            ) {
+                Text("Dừng theo dõi")
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            OutlinedButton(
+                onClick = onBackgroundPermission,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+            ) {
+                Text("Kiểm tra quyền vị trí trong nền trong Cài đặt")
+            }
+        }
+    }
+}
+
+@Composable
+private fun DevicesScreen(
+    devices: List<JSONObject>,
+    ownId: String,
+    pendingCount: Int,
+    onRefresh: () -> Unit,
+    onSync: () -> Unit
+) {
+    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+        Text("Thiết bị đã đăng ký", style = MaterialTheme.typography.titleLarge)
+        Text("Mã thiết bị này: " + ownId, style = MaterialTheme.typography.bodySmall)
+        Text("Vị trí đang chờ đồng bộ: " + pendingCount, style = MaterialTheme.typography.bodyMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onRefresh) { Text("Tải lại") }
+            Button(onClick = onSync) { Text("Đồng bộ ngay") }
+        }
+        Spacer(Modifier.height(8.dp))
+        LazyColumn {
+            items(devices) { device ->
+                Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(device.optString("name"), style = MaterialTheme.typography.titleMedium)
+                        Text("Mã: " + device.optString("id"), style = MaterialTheme.typography.bodySmall)
+                        Text("Chủ sở hữu: " + device.optString("owner_user_id"), style = MaterialTheme.typography.bodySmall)
+                        Text("Lần cuối kết nối: " + device.optLong("last_seen_at"), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SharesScreen(
+    shares: List<JSONObject>,
+    currentUserId: String,
+    onCreate: (String) -> Unit,
+    onAccept: (String) -> Unit,
+    onRevoke: (String) -> Unit,
+    busy: Boolean
+) {
+    var email by remember { mutableStateOf("") }
+    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+        Text("Chia sẻ vị trí", style = MaterialTheme.typography.titleLarge)
+        Text(
+            "Nhập email đã đăng ký GPS-LIO. Người nhận phải tự chấp nhận lời mời. Chủ thiết bị có thể thu hồi quyền bất cứ lúc nào.",
+            style = MaterialTheme.typography.bodySmall
+        )
+        OutlinedTextField(
+            value = email,
+            onValueChange = { email = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Email người nhận") },
+            singleLine = true
+        )
+        Button(
+            onClick = { onCreate(email); email = "" },
+            enabled = email.contains("@") && !busy,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Gửi lời mời chia sẻ")
+        }
+        Spacer(Modifier.height(10.dp))
+        LazyColumn {
+            items(shares) { share ->
+                val id = share.optString("id")
+                val pending = share.optString("status") == "pending"
+                val isRecipient = share.optString("recipient_user_id") == currentUserId
+                Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(share.optString("device_name"), style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            if (isRecipient) "Người chia sẻ: " + share.optString("owner_email")
+                            else "Người nhận: " + share.optString("recipient_email"),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Text("Trạng thái: " + share.optString("status"), style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            "Quyền: vị trí trực tiếp " + if (share.optInt("can_live") == 1) "có" else "không" +
+                                " · lịch sử " + if (share.optInt("can_history") == 1) "có" else "không",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        if (pending && isRecipient) {
+                            Button(onClick = { onAccept(id) }) { Text("Chấp nhận") }
+                        } else if (share.optString("status") == "accepted" || pending) {
+                            OutlinedButton(onClick = { onRevoke(id) }) {
+                                Text(if (isRecipient) "Ngừng nhận chia sẻ" else "Thu hồi chia sẻ")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HistoryScreen(history: List<JSONObject>) {
+    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+        Text("Lịch sử vị trí của thiết bị này", style = MaterialTheme.typography.titleLarge)
+        Text("Tối đa 100 điểm gần nhất đang được tải trong màn hình này.", style = MaterialTheme.typography.bodySmall)
+        LazyColumn {
+            items(history) { point ->
+                Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Column(Modifier.padding(10.dp)) {
+                        Text(
+                            point.optString("captured_at"),
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                        Text(
+                            "Vĩ độ " + point.optDouble("latitude") + " · Kinh độ " +
+                                point.optDouble("longitude"),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            "Sai số: " + point.optDouble("accuracy_meters") + " m",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GeofenceScreen(
+    fences: List<JSONObject>,
+    hasLocation: Boolean,
+    onCreate: (String) -> Unit,
+    onDelete: (String) -> Unit,
+    busy: Boolean
+) {
+    var name by remember { mutableStateOf("") }
+    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+        Text("Vùng cảnh báo", style = MaterialTheme.typography.titleLarge)
+        Text(
+            "Vùng mới được đặt quanh vị trí hiện tại của thiết bị này, bán kính mặc định 200 m.",
+            style = MaterialTheme.typography.bodySmall
+        )
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Tên vùng, ví dụ: Nhà") },
+            singleLine = true
+        )
+        Button(
+            onClick = { onCreate(name); name = "" },
+            enabled = name.isNotBlank() && hasLocation && !busy,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Tạo vùng 200 m quanh vị trí hiện tại")
+        }
+        Spacer(Modifier.height(8.dp))
+        LazyColumn {
+            items(fences) { fence ->
+                Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Column(Modifier.padding(10.dp)) {
+                        Text(fence.optString("name"), style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Bán kính: " + fence.optInt("radius_meters") + " m",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Text(
+                            "Tọa độ: " + fence.optDouble("latitude") + ", " +
+                                fence.optDouble("longitude"),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        TextButton(onClick = { onDelete(fence.optString("id")) }) {
+                            Text("Xóa vùng")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun JSONArray.toObjectList(): List<JSONObject> =
+    (0 until length()).mapNotNull { index ->
+        optJSONObject(index)
+    }
