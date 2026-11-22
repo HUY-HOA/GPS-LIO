@@ -47,6 +47,67 @@ object ApiClient {
         request(context, "/devices", "GET").optJSONArray("devices") ?: JSONArray()
     }
 
+    suspend fun groups(context: Context): JSONArray = withContext(Dispatchers.IO) {
+        request(context, "/groups", "GET").optJSONArray("groups") ?: JSONArray()
+    }
+
+    suspend fun createGroup(context: Context, name: String): JSONObject =
+        withContext(Dispatchers.IO) {
+            request(
+                context,
+                "/groups",
+                "POST",
+                body = JSONObject().put("name", name.trim())
+            )
+        }
+
+    suspend fun inviteGroupMember(context: Context, groupId: String, email: String): JSONObject =
+        withContext(Dispatchers.IO) {
+            request(
+                context,
+                "/groups/" + encodePath(groupId) + "/members",
+                "POST",
+                body = JSONObject().put("email", email.trim())
+            )
+        }
+
+    suspend fun acceptGroup(context: Context, groupId: String): JSONObject =
+        withContext(Dispatchers.IO) {
+            request(
+                context,
+                "/groups/" + encodePath(groupId) + "/accept",
+                "POST",
+                body = JSONObject()
+            )
+        }
+
+    suspend fun addCurrentDeviceToGroup(context: Context, groupId: String): JSONObject =
+        withContext(Dispatchers.IO) {
+            request(
+                context,
+                "/groups/" + encodePath(groupId) + "/devices",
+                "POST",
+                body = JSONObject().put("deviceId", DeviceStore.id(context))
+            )
+        }
+
+    suspend fun groupDevices(context: Context, groupId: String): JSONArray =
+        withContext(Dispatchers.IO) {
+            request(
+                context,
+                "/groups/" + encodePath(groupId) + "/devices",
+                "GET"
+            ).optJSONArray("devices") ?: JSONArray()
+        }
+
+    suspend fun adminUsers(context: Context): JSONArray = withContext(Dispatchers.IO) {
+        request(context, "/admin/users", "GET").optJSONArray("users") ?: JSONArray()
+    }
+
+    suspend fun adminDevices(context: Context): JSONArray = withContext(Dispatchers.IO) {
+        request(context, "/admin/devices", "GET").optJSONArray("devices") ?: JSONArray()
+    }
+
     suspend fun shares(context: Context): JSONArray = withContext(Dispatchers.IO) {
         request(context, "/shares", "GET").optJSONArray("shares") ?: JSONArray()
     }
