@@ -22,6 +22,7 @@
 8. Chế độ sáng/tối toàn ứng dụng, xử lý vị trí hiện tại và marker thiết bị.
 9. Ký release APK bằng keystore riêng của GPS-LIO.
 10. Kiểm thử trên Android thật, đặc biệt Android 8-16 và các hãng có giới hạn nền.
+11. Thông báo không dùng FCM: chưa có cơ chế push đánh thức ứng dụng đã bị hệ điều hành force-stop; cần hiển thị sự kiện khi kết nối còn hoạt động và đồng bộ lại khi mở ứng dụng.
 
 ## Cấu hình Cloudflare dự kiến
 

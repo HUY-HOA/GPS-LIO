@@ -2,6 +2,10 @@
 
 Backend dự kiến chạy trong tài khoản Cloudflare riêng của GPS-LIO. Không sử dụng Firebase.
 
+## Giới hạn thông báo khi không dùng FCM
+
+Không có Firebase Cloud Messaging hoặc dịch vụ push tương đương. WebSocket chỉ gửi sự kiện đến những phiên đang kết nối; khi Android force-stop hoặc dừng tiến trình ứng dụng, máy chủ không thể tự đánh thức ứng dụng để hiện thông báo. Ứng dụng phải đồng bộ các sự kiện bị lỡ khi kết nối trở lại. Phần Android nhận và hiển thị sự kiện này chưa được tích hợp.
+
 ## Thành phần
 
 - Workers: REST API, xác thực Google ID token, phân quyền và kiểm tra quyền chia sẻ.

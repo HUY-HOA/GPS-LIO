@@ -16,7 +16,7 @@
 - Chia sẻ: vị trí trực tiếp và toàn bộ lịch sử được lưu; bắt buộc chủ thiết bị đồng ý và có thể thu hồi
 - Lịch sử: lưu đến khi người dùng xóa; áp dụng hạn mức, sao lưu và cảnh báo dung lượng
 - Ngôn ngữ: tiếng Việt
-- Thông báo: thiết bị mới, yêu cầu chia sẻ, mất kết nối; không dùng Firebase Cloud Messaging, thông báo có thể trễ khi hệ điều hành giới hạn chạy nền
+- Thông báo: chọn phương án không dùng FCM/Firebase. Chỉ có thể báo khi ứng dụng hoặc dịch vụ nền còn hoạt động và kết nối; nếu Android buộc dừng/force-stop ứng dụng thì máy chủ không thể đánh thức ứng dụng để gửi thông báo, sự kiện sẽ được đồng bộ khi mở lại
 - Geofence: bật, bán kính mặc định 200 m và cho phép chỉnh sửa
 - Ký APK: khóa riêng của GPS-LIO, lưu bí mật trong GitHub Secrets
 
