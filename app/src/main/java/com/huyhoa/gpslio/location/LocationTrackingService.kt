@@ -19,6 +19,7 @@ import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.huyhoa.gpslio.MainActivity
+import com.huyhoa.gpslio.data.GeofenceMonitor
 import com.huyhoa.gpslio.data.LocationQueueDb
 import com.huyhoa.gpslio.data.SyncScheduler
 import java.util.UUID
@@ -140,6 +141,7 @@ class LocationTrackingService : Service(), LocationListener {
             )
         TrackingState.updateLocation(fix)
         LocationQueueDb.get(this).enqueue(fix)
+        GeofenceMonitor.check(this, fix)
         SyncScheduler.enqueue(this)
     }
 

@@ -89,7 +89,9 @@ object ApiClient {
         }
 
     suspend fun geofences(context: Context): JSONArray = withContext(Dispatchers.IO) {
-        request(context, "/geofences", "GET").optJSONArray("geofences") ?: JSONArray()
+        val result = request(context, "/geofences", "GET").optJSONArray("geofences") ?: JSONArray()
+        GeofenceMonitor.cache(context, result)
+        result
     }
 
     suspend fun createGeofence(
