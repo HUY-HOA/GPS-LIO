@@ -18,9 +18,9 @@
 ## Kiểm tra tự động
 
 - Cloudflare TypeScript + Wrangler dry-run: đã thành công trên GitHub Actions.
-- Android Kotlin `:app:compileDebugKotlin`: đã thành công trên GitHub Actions tại commit `6b3c5d743e41d0e41717280d6f4b3a152feadfa6`.
-- Đây chỉ là kiểm tra biên dịch mã Kotlin; KHÔNG chạy `assembleDebug`, không tạo APK.
-- Workflow Cloudflare đã kiểm tra TypeScript và Wrangler dry-run thành công sau khi bổ sung xử lý Geofence; thay đổi WebSocket thu hồi theo từng người đang được CI kiểm tra.
+- Android Kotlin `:app:compileDebugKotlin`: đã thành công trên GitHub Actions tại commit mới nhất có sửa mã nguồn `223dfda3b0ee617568cf769bc8595f4588acaef5`.
+- Đây chỉ là kiểm tra biên dịch mã Kotlin; KHÔNG chạy `assembleDebug`, không tạo APK. Kiểm tra xóa lịch sử và mã hóa hàng đợi GPS cũng đã qua.
+- Workflow Cloudflare đã kiểm tra TypeScript và Wrangler dry-run thành công tại commit `00e13115da3778f265c4fb6a47f6d7597c3ab344`.
 - Chưa deploy Cloudflare Worker/D1; chưa đăng nhập OAuth thực tế; chưa kiểm thử trên điện thoại thật.
 
 ## Còn thiếu trước khi phát hành
