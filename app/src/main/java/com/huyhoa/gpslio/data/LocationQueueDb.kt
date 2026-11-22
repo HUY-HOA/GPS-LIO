@@ -68,22 +68,40 @@ class LocationQueueDb private constructor(context: Context) :
 
     fun nextBatch(accountId: String, limit: Int = 100): List<QueuedLocation> {
         val result = mutableListOf<QueuedLocation>()
+        val legacyPayloads = mutableListOf<Pair<String, String>>()
         readableDatabase.rawQuery(
             "SELECT id, payload, account_id FROM pending_locations WHERE account_id = ? ORDER BY created_at ASC LIMIT ?",
             arrayOf(accountId, limit.toString())
         ).use { cursor ->
             while (cursor.moveToNext()) {
+                val id = cursor.getString(0)
                 val storedPayload = cursor.getString(1)
-                val decodedPayload = runCatching {
-                    SessionStore.decryptQueuePayload(storedPayload)
-                }.getOrElse {
-                    // Older GPS-LIO versions stored queue JSON as plaintext.
+                val decodedPayload = if (storedPayload.trimStart().startsWith("{")) {
+                    // Legacy JSON rows are migrated losslessly after the cursor closes.
+                    legacyPayloads += id to storedPayload
                     storedPayload
+                } else {
+                    // Never downgrade an authentication/decryption failure to plaintext.
+                    SessionStore.decryptQueuePayload(storedPayload)
                 }
                 result += QueuedLocation(
-                    id = cursor.getString(0),
+                    id = id,
                     payload = JSONObject(decodedPayload),
                     accountId = cursor.getString(2)
+                )
+            }
+        }
+
+        legacyPayloads.forEach { (id, plaintext) ->
+            runCatching {
+                val values = ContentValues().apply {
+                    put("payload", SessionStore.encryptQueuePayload(plaintext))
+                }
+                writableDatabase.update(
+                    "pending_locations",
+                    values,
+                    "id = ? AND account_id = ?",
+                    arrayOf(id, accountId)
                 )
             }
         }
