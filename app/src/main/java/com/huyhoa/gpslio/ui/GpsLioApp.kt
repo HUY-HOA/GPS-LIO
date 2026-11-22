@@ -87,6 +87,10 @@ fun GpsLioApp() {
     var devices by remember { mutableStateOf(emptyList<JSONObject>()) }
     var shares by remember { mutableStateOf(emptyList<JSONObject>()) }
     var history by remember { mutableStateOf(emptyList<JSONObject>()) }
+    var historyBefore by remember { mutableStateOf<Long?>(null) }
+    var historyBeforeId by remember { mutableStateOf<String?>(null) }
+    var historyHasMore by remember { mutableStateOf(false) }
+    var loadingHistoryMore by remember { mutableStateOf(false) }
     var geofences by remember { mutableStateOf(emptyList<JSONObject>()) }
     var livePoints by remember { mutableStateOf(emptyList<RemoteMapPoint>()) }
     var groups by remember { mutableStateOf(emptyList<JSONObject>()) }
@@ -94,7 +98,7 @@ fun GpsLioApp() {
     var adminDevices by remember { mutableStateOf(emptyList<JSONObject>()) }
     var selectedGroupDevices by remember { mutableStateOf(emptyList<JSONObject>()) }
     var selectedGroupId by remember { mutableStateOf("") }
-    var selectedHistoryDeviceId by remember { mutableStateOf("") }
+    var selectedHistoryDeviceId by remember { mutableStateOf(DeviceStore.id(context)) }
 
     val tracking by TrackingState.isTracking.collectAsState()
     val lastFix by TrackingState.lastFix.collectAsState()
@@ -154,12 +158,17 @@ fun GpsLioApp() {
                     devices = ApiClient.devices(context).toObjectList()
                     val availableIds = devices.map { it.optString("id") }
                     val targetId = selectedHistoryDeviceId
-                        .takeIf { it.isNotBlank() && it in availableIds }
+                        .takeIf { it in availableIds }
                         ?: DeviceStore.id(context)
                     if (selectedHistoryDeviceId != targetId) {
                         selectedHistoryDeviceId = targetId
                     }
-                    history = ApiClient.history(context, targetId, 300).toObjectList()
+                    val page = ApiClient.historyPage(context, targetId, limit = 300)
+                    history = (page.optJSONArray("locations") ?: JSONArray()).toObjectList()
+                    val cursor = page.optJSONObject("nextCursor")
+                    historyBefore = cursor?.optLong("before")
+                    historyBeforeId = cursor?.optString("beforeId")
+                    historyHasMore = cursor != null
                 }
                 TAB_GEOFENCES -> {
                     val result = ApiClient.geofences(context)
@@ -370,8 +379,36 @@ fun GpsLioApp() {
                                 TAB_HISTORY -> HistoryScreen(
                                     history = history,
                                     devices = devices,
-                                    selectedDeviceId = selectedHistoryDeviceId.ifBlank { DeviceStore.id(context) },
-                                    onSelectDevice = { selectedHistoryDeviceId = it }
+                                    selectedDeviceId = selectedHistoryDeviceId,
+                                    hasMore = historyHasMore,
+                                    loadingMore = loadingHistoryMore,
+                                    onSelectDevice = { selectedHistoryDeviceId = it },
+                                    onLoadMore = {
+                                        if (!loadingHistoryMore && historyHasMore) {
+                                            scope.launch {
+                                                loadingHistoryMore = true
+                                                try {
+                                                    val page = ApiClient.historyPage(
+                                                        context,
+                                                        selectedHistoryDeviceId,
+                                                        historyBefore,
+                                                        historyBeforeId,
+                                                        300
+                                                    )
+                                                    val newRows = (page.optJSONArray("locations") ?: JSONArray()).toObjectList()
+                                                    history = history + newRows
+                                                    val cursor = page.optJSONObject("nextCursor")
+                                                    historyBefore = cursor?.optLong("before")
+                                                    historyBeforeId = cursor?.optString("beforeId")
+                                                    historyHasMore = cursor != null
+                                                } catch (error: Exception) {
+                                                    message = error.message ?: "Không tải thêm được lịch sử"
+                                                } finally {
+                                                    loadingHistoryMore = false
+                                                }
+                                            }
+                                        }
+                                    }
                                 )
                                 TAB_GEOFENCES -> GeofenceScreen(
                                     fences = geofences,
@@ -850,7 +887,10 @@ private fun HistoryScreen(
     history: List<JSONObject>,
     devices: List<JSONObject>,
     selectedDeviceId: String,
-    onSelectDevice: (String) -> Unit
+    hasMore: Boolean,
+    loadingMore: Boolean,
+    onSelectDevice: (String) -> Unit,
+    onLoadMore: () -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         Text("Lịch sử di chuyển", style = MaterialTheme.typography.titleLarge)
@@ -866,8 +906,8 @@ private fun HistoryScreen(
                 }
             }
         }
-        Text("Đang hiển thị tối đa 300 điểm mới nhất.", style = MaterialTheme.typography.bodySmall)
-        LazyColumn {
+        Text("Các điểm được sắp xếp từ mới đến cũ.", style = MaterialTheme.typography.bodySmall)
+        LazyColumn(modifier = Modifier.weight(1f)) {
             items(history) { point ->
                 Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                     Column(Modifier.padding(10.dp)) {
@@ -887,6 +927,17 @@ private fun HistoryScreen(
                     }
                 }
             }
+        }
+        if (hasMore) {
+            Button(
+                onClick = onLoadMore,
+                enabled = !loadingMore,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (loadingMore) "Đang tải..." else "Tải lịch sử cũ hơn")
+            }
+        } else if (history.isNotEmpty()) {
+            Text("Đã tải hết các điểm lịch sử hiện có.", style = MaterialTheme.typography.bodySmall)
         }
     }
 }

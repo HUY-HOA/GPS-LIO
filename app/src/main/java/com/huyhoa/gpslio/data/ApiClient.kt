@@ -141,13 +141,31 @@ object ApiClient {
             request(context, "/shares/" + encodePath(shareId), "DELETE")
         }
 
+    suspend fun historyPage(
+        context: Context,
+        deviceId: String,
+        before: Long? = null,
+        beforeId: String? = null,
+        limit: Int = 300
+    ): JSONObject = withContext(Dispatchers.IO) {
+        val query = buildString {
+            append("?limit=").append(limit.coerceIn(1, 500))
+            if (before != null && !beforeId.isNullOrBlank()) {
+                append("&before=").append(before)
+                append("&beforeId=").append(encodePath(beforeId))
+            }
+        }
+        request(
+            context,
+            "/devices/" + encodePath(deviceId) + "/history" + query,
+            "GET"
+        )
+    }
+
     suspend fun history(context: Context, deviceId: String, limit: Int = 100): JSONArray =
         withContext(Dispatchers.IO) {
-            request(
-                context,
-                "/devices/" + encodePath(deviceId) + "/history?limit=" + limit.coerceIn(1, 500),
-                "GET"
-            ).optJSONArray("locations") ?: JSONArray()
+            historyPage(context, deviceId, limit = limit)
+                .optJSONArray("locations") ?: JSONArray()
         }
 
     suspend fun liveLocation(context: Context, deviceId: String): JSONObject =
