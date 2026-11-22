@@ -56,6 +56,8 @@ jobs:
         shell: bash
         env:
           GPS_LIO_KEYSTORE_BASE64: ${{ secrets.AILIO_KEYSTORE_BASE64 }}
+          GPS_LIO_KEYSTORE_PASSWORD: ${{ secrets.AILIO_KEYSTORE_PASSWORD }}
+          GPS_LIO_KEY_ALIAS: ${{ secrets.AILIO_KEY_ALIAS }}
         run: |
           set -euo pipefail
           KEYSTORE_PATH="$RUNNER_TEMP/gps-lio-release.jks"
