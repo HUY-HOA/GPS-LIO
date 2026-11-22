@@ -6,7 +6,8 @@ export default {
     if (request.method !== "GET" && request.method !== "HEAD") {
       return new Response("Method not allowed", { status: 405, headers: { "Allow": "GET, HEAD" } });
     }
-    const path = url.pathname.replace(/\\/+$/, "") || "/";
+    let path = url.pathname;
+    while (path.length > 1 && path.endsWith("/")) path = path.slice(0, -1);
     if (path === "/health") {
       return new Response(JSON.stringify({ ok: true, service: "gps-lio-website" }), {
         headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
