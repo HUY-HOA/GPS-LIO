@@ -40,6 +40,6 @@ Giao diện, hướng dẫn quyền, lỗi, trạng thái theo dõi và thông b
 
 ## Trạng thái
 
-Đã có mã nguồn nền Android, API Cloudflare, migration D1 và các màn hình chính. Hàng đợi GPS cục bộ được mã hóa bằng Android Keystore; chủ thiết bị có thể xóa toàn bộ lịch sử từ màn hình Lịch sử; cảnh báo Geofence được chống hiển thị trùng giữa xử lý cục bộ và đồng bộ máy chủ. Cloudflare CI đã kiểm tra TypeScript và Wrangler dry-run thành công; Android Kotlin đã qua compile-only trên GitHub Actions tại các commit trước. Bản sửa gần nhất về xóa lịch sử đang chờ compile-only CI hoàn tất. Worker chưa deploy, OAuth chưa cấu hình, chưa kiểm thử trên điện thoại thật và chưa phát hành APK. Dịch vụ bản đồ công cộng không có cam kết SLA hoặc dung lượng vô hạn.
+Đã có mã nguồn nền Android, API Cloudflare, migration D1 và các màn hình chính. Hàng đợi GPS cục bộ được mã hóa bằng Android Keystore; chủ thiết bị có thể xóa toàn bộ lịch sử từ màn hình Lịch sử; cảnh báo Geofence được chống hiển thị trùng giữa xử lý cục bộ và đồng bộ máy chủ. Cloudflare CI đã kiểm tra TypeScript và Wrangler dry-run thành công; Android Kotlin đã qua compile-only trên GitHub Actions tại các commit trước. Bản sửa xóa lịch sử đã qua compile-only CI tại commit `223dfda3b0ee617568cf769bc8595f4588acaef5`. Worker chưa deploy, OAuth chưa cấu hình, chưa kiểm thử trên điện thoại thật và chưa phát hành APK. Dịch vụ bản đồ công cộng không có cam kết SLA hoặc dung lượng vô hạn.
 
 Hướng dẫn cấu hình bằng tiếng Việt: [docs/HUONG_DAN_CAU_HINH_VI.md](docs/HUONG_DAN_CAU_HINH_VI.md).
