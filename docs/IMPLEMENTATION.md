@@ -22,7 +22,8 @@
 - Đây chỉ là kiểm tra biên dịch mã Kotlin; KHÔNG chạy `assembleDebug`, không tạo APK. Kiểm tra xóa lịch sử và mã hóa hàng đợi GPS cũng đã qua.
 - Workflow Cloudflare đã kiểm tra TypeScript và Wrangler dry-run thành công tại commit `00e13115da3778f265c4fb6a47f6d7597c3ab344`.
 - D1 `gps-lio-db` đã được tạo trong Cloudflare account GPS-LIO (APAC) và cả ba migration đã áp dụng thành công.
-- Worker đã deploy: `https://gps-lio-api.gps-lio.workers.dev`. Cần thêm `SESSION_SECRET` và Google OAuth Web Client ID trước khi đăng nhập được; chưa kiểm thử end-to-end trên điện thoại thật.
+- Worker đã deploy: `https://gps-lio-api.gps-lio.workers.dev`; `SESSION_SECRET` đã tồn tại; Google Web Client ID đã cấu hình trên Worker và Android; người dùng xác nhận đã tạo Android OAuth Client.
+- Health endpoint đã qua smoke test; Android Kotlin compile-only đã thành công. Chưa kiểm thử đăng nhập thực tế trên điện thoại.
 
 ## Còn thiếu trước khi phát hành
 
@@ -34,7 +35,7 @@
 6. Quản trị hiện xem danh sách tài khoản/thiết bị; chưa có chức năng khóa/xóa người dùng.
 7. Nhóm chỉ gom thành viên/thiết bị; không tự cấp quyền xem vị trí.
 8. Chưa hoàn thành xuất dữ liệu, sao lưu/khôi phục, lưu trữ R2 và cảnh báo hạn mức; lưu lịch sử lâu dài không có nghĩa dung lượng miễn phí vô hạn.
-9. Workflow ký APK release đã được tạo; còn chờ bạn tạo keystore riêng và thêm bốn GitHub Secrets.
+9. Workflow ký APK release đã được chỉnh để đọc bốn GitHub Secrets dùng chung `AILIO_...` và xác minh alias `ailio_shared`; chưa chạy build APK.
 10. Chưa test thiết bị Android thực; cần kiểm tra quyền vị trí nền, thông báo và tối ưu pin từng hãng.
 
 ## Kiến trúc Cloudflare
