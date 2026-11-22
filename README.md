@@ -10,6 +10,9 @@
 - Đăng nhập: Google OAuth; tài khoản Google có thể tự đăng ký
 - Backend: Cloudflare riêng cho GPS-LIO; không dùng Firebase
 - Worker đã triển khai: `https://gps-lio-api.gps-lio.workers.dev`
+- Website miễn phí riêng: `https://gps-lio.gps-lio.workers.dev`
+- Chính sách quyền riêng tư: `https://gps-lio.gps-lio.workers.dev/privacy`
+- Điều khoản sử dụng: `https://gps-lio.gps-lio.workers.dev/terms`
 - Bản đồ: MapLibre Native, style Liberty từ OpenFreeMap; dữ liệu OpenStreetMap và ghi công OSM
 - Giao diện bản đồ: sáng/tối
 - Theo dõi: do người dùng chủ động bật; có thể chạy nền đến khi người dùng tắt, trong giới hạn Android
