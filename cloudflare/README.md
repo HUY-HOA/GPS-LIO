@@ -1,6 +1,6 @@
 # GPS-LIO Cloudflare backend
 
-Backend dự kiến chạy trong tài khoản Cloudflare riêng của GPS-LIO. Không sử dụng Firebase.
+Backend chạy trong Cloudflare account riêng của GPS-LIO. Không sử dụng Firebase. D1 `gps-lio-db` đã được tạo ở khu vực APAC; ID được lưu trong `wrangler.jsonc`.
 
 ## Giới hạn thông báo khi không dùng FCM
 
@@ -15,13 +15,13 @@ Không có Firebase Cloud Messaging hoặc dịch vụ push tương đương. An
 
 ## Trạng thái
 
-Mã nguồn API nền tảng đã được thêm; Cloudflare TypeScript và Wrangler dry-run đã qua CI trên các commit gần nhất có thay đổi backend. Worker chưa deploy và chưa được kiểm thử tích hợp. Cần tài khoản Cloudflare riêng, D1 database ID và Google OAuth client ID thực tế.
+Mã nguồn API nền tảng đã được thêm; Cloudflare TypeScript và Wrangler dry-run đã qua CI trên các commit gần nhất có thay đổi backend. D1 `gps-lio-db` đã được tạo trong đúng account GPS-LIO (APAC). Worker chưa deploy và chưa được kiểm thử tích hợp. Còn cần Google OAuth Web Client ID thực tế và hai GitHub Secrets triển khai Cloudflare.
 
 ## Cài đặt sau khi tạo tài khoản Cloudflare
 
 1. Cài Node.js LTS và chạy npm install trong thư mục cloudflare.
-2. Tạo D1 database tên gps-lio-db, lấy database ID và thay giá trị mẫu trong wrangler.jsonc.
-3. Tạo Google OAuth Web Client ID và thay biến GOOGLE_CLIENT_ID.
+2. D1 database `gps-lio-db` đã được tạo. Không tạo thêm database khác.
+3. Tạo Google OAuth Web Client ID và thay biến `GOOGLE_CLIENT_ID` trong `wrangler.jsonc` तथा `default_web_client_id` trong `strings.xml`.
 4. Tạo secret phiên đăng nhập bằng lệnh: wrangler secret put SESSION_SECRET.
 5. Chạy wrangler d1 migrations apply gps-lio-db --remote.
 6. Chạy npm run typecheck, sau đó npm run deploy.
