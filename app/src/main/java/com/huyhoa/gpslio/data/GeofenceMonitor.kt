@@ -1,13 +1,6 @@
 package com.huyhoa.gpslio.data
 
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.Manifest
 import android.content.Context
-import android.content.pm.PackageManager
-import android.os.Build
-import androidx.core.app.NotificationCompat
-import androidx.core.content.ContextCompat
 import com.huyhoa.gpslio.location.LocationFix
 import org.json.JSONArray
 import org.json.JSONObject
@@ -67,43 +60,17 @@ object GeofenceMonitor {
             prefs.edit().putBoolean(stateKey, inside).apply()
 
             if (hadPreviousState && previousInside != inside) {
-                showNotification(
+                val eventType = if (inside) "entered" else "exited"
+                val dedupeKey = "geofence:" + id + ":" + fix.id
+                EventNotificationHelper.show(
                     context,
-                    id.hashCode(),
+                    dedupeKey,
                     fence.optString("name", "Vùng đã đặt"),
-                    if (inside) "Thiết bị đã đi vào vùng" else "Thiết bị đã rời khỏi vùng"
+                    if (inside) "Thiết bị đã đi vào vùng" else "Thiết bị đã rời khỏi vùng",
+                    dedupeKey
                 )
             }
         }
-    }
-
-    private fun showNotification(context: Context, id: Int, name: String, detail: String) {
-        if (
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) != PackageManager.PERMISSION_GRANTED
-        ) return
-
-        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            manager.createNotificationChannel(
-                NotificationChannel(
-                    CHANNEL_ID,
-                    "Cảnh báo vùng địa lý",
-                    NotificationManager.IMPORTANCE_DEFAULT
-                )
-            )
-        }
-
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_dialog_map)
-            .setContentTitle(name)
-            .setContentText(detail)
-            .setAutoCancel(true)
-            .build()
-        manager.notify(id, notification)
     }
 
     private fun distanceMeters(
