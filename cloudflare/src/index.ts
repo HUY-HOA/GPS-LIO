@@ -206,6 +206,286 @@ async function isDeviceOwner(
   return !!row;
 }
 
+
+async function notifyUser(
+  env: Env,
+  userId: string,
+  type: string,
+  title: string,
+  body: string,
+  payload: Record<string, unknown> = {}
+): Promise<void> {
+  await env.DB.prepare(
+    "INSERT INTO notifications (id, user_id, type, title, body, payload_json, created_at) " +
+    "VALUES (?, ?, ?, ?, ?, ?, ?)"
+  ).bind(
+    crypto.randomUUID(),
+    userId,
+    type,
+    title,
+    body,
+    JSON.stringify(payload),
+    Date.now()
+  ).run();
+}
+
+async function notifyOfflineDevices(env: Env): Promise<void> {
+  const cutoff = Date.now() - 10 * 60 * 1000;
+  const rows = await env.DB.prepare(
+    "SELECT id, owner_user_id, name, last_seen_at FROM devices " +
+    "WHERE last_seen_at < ? AND offline_alert_at IS NULL LIMIT 200"
+  ).bind(cutoff).all<{
+    id: string;
+    owner_user_id: string;
+    name: string;
+    last_seen_at: number;
+  }>();
+
+  for (const device of rows.results) {
+    await notifyUser(
+      env,
+      device.owner_user_id,
+      "device_offline",
+      "Thiết bị mất kết nối",
+      device.name + " chưa gửi vị trí trong hơn 10 phút",
+      { deviceId: device.id, lastSeenAt: device.last_seen_at }
+    );
+
+    const recipients = await env.DB.prepare(
+      "SELECT recipient_user_id FROM shares " +
+      "WHERE device_id = ? AND status = 'accepted' AND can_live = 1"
+    ).bind(device.id).all<{ recipient_user_id: string }>();
+
+    for (const recipient of recipients.results) {
+      await notifyUser(
+        env,
+        recipient.recipient_user_id,
+        "shared_device_offline",
+        "Thiết bị được chia sẻ mất kết nối",
+        device.name + " chưa gửi vị trí trong hơn 10 phút",
+        { deviceId: device.id, lastSeenAt: device.last_seen_at }
+      );
+    }
+
+    await env.DB.prepare(
+      "UPDATE devices SET offline_alert_at = ? WHERE id = ? AND offline_alert_at IS NULL"
+    ).bind(Date.now(), device.id).run();
+  }
+}
+
+async function handleNotifications(
+  request: Request,
+  env: Env,
+  user: AuthUser,
+  url: URL
+): Promise<Response | null> {
+  if (url.pathname === "/notifications" && request.method === "GET") {
+    const result = await env.DB.prepare(
+      "SELECT id, type, title, body, payload_json, created_at " +
+      "FROM notifications WHERE user_id = ? AND read_at IS NULL " +
+      "ORDER BY created_at DESC LIMIT 100"
+    ).bind(user.id).all();
+    return response(request, env, { notifications: result.results });
+  }
+
+  const readMatch = url.pathname.match(/^\/notifications\/([^/]+)\/read$/);
+  if (readMatch && request.method === "POST") {
+    const id = decodeURIComponent(readMatch[1]);
+    const result = await env.DB.prepare(
+      "UPDATE notifications SET read_at = ? WHERE id = ? AND user_id = ? AND read_at IS NULL"
+    ).bind(Date.now(), id, user.id).run();
+    return response(request, env, { read: result.meta.changes > 0 });
+  }
+
+  return null;
+}
+
+async function handleAdmin(
+  request: Request,
+  env: Env,
+  user: AuthUser,
+  url: URL
+): Promise<Response | null> {
+  if (!url.pathname.startsWith("/admin/")) return null;
+  if (user.role !== "admin") return failure(request, env, "Chỉ quản trị viên được xem mục này", 403);
+
+  if (url.pathname === "/admin/users" && request.method === "GET") {
+    const result = await env.DB.prepare(
+      "SELECT id, email, display_name, role, created_at, last_login_at " +
+      "FROM users ORDER BY created_at DESC LIMIT 500"
+    ).all();
+    return response(request, env, { users: result.results });
+  }
+
+  if (url.pathname === "/admin/devices" && request.method === "GET") {
+    const result = await env.DB.prepare(
+      "SELECT d.id, d.name, d.device_model, d.owner_user_id, u.email AS owner_email, " +
+      "d.created_at, d.last_seen_at, d.offline_alert_at " +
+      "FROM devices d JOIN users u ON u.id = d.owner_user_id " +
+      "ORDER BY d.last_seen_at DESC LIMIT 1000"
+    ).all();
+    return response(request, env, { devices: result.results });
+  }
+
+  return failure(request, env, "Không tìm thấy API quản trị", 404);
+}
+
+async function handleGroups(
+  request: Request,
+  env: Env,
+  user: AuthUser,
+  url: URL
+): Promise<Response | null> {
+  if (url.pathname === "/groups" && request.method === "GET") {
+    const result = await env.DB.prepare(
+      "SELECT DISTINCT g.id, g.name, g.owner_user_id, g.created_at, " +
+      "(SELECT COUNT(*) FROM group_members gm WHERE gm.group_id = g.id AND gm.status = 'accepted') AS member_count, " +
+      "(SELECT COUNT(*) FROM group_devices gd WHERE gd.group_id = g.id) AS device_count " +
+      "FROM groups g LEFT JOIN group_members gm ON gm.group_id = g.id " +
+      "WHERE g.owner_user_id = ? OR (gm.user_id = ? AND gm.status = 'accepted') " +
+      "ORDER BY g.created_at DESC"
+    ).bind(user.id, user.id).all();
+    return response(request, env, { groups: result.results });
+  }
+
+  if (url.pathname === "/groups" && request.method === "POST") {
+    const body = await readJson<{ name?: string }>(request);
+    if (!body?.name?.trim()) return failure(request, env, "Cần nhập tên nhóm");
+    const id = crypto.randomUUID();
+    const now = Date.now();
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO groups (id, owner_user_id, name, created_at) VALUES (?, ?, ?, ?)"
+      ).bind(id, user.id, body.name.trim(), now),
+      env.DB.prepare(
+        "INSERT INTO group_members (id, group_id, user_id, role, status, created_at) " +
+        "VALUES (?, ?, ?, 'owner', 'accepted', ?)"
+      ).bind(crypto.randomUUID(), id, user.id, now)
+    ]);
+    return response(request, env, { id, name: body.name.trim() }, 201);
+  }
+
+  const inviteMatch = url.pathname.match(/^\/groups\/([^/]+)\/members$/);
+  if (inviteMatch && request.method === "POST") {
+    const groupId = decodeURIComponent(inviteMatch[1]);
+    const body = await readJson<{ email?: string }>(request);
+    if (!body?.email?.trim()) return failure(request, env, "Cần nhập email thành viên");
+    const group = await env.DB.prepare(
+      "SELECT id, owner_user_id, name FROM groups WHERE id = ?"
+    ).bind(groupId).first<{ id: string; owner_user_id: string; name: string }>();
+    if (!group || group.owner_user_id !== user.id) {
+      return failure(request, env, "Chỉ chủ nhóm được mời thành viên", 403);
+    }
+    const target = await env.DB.prepare(
+      "SELECT id FROM users WHERE email = ? COLLATE NOCASE"
+    ).bind(body.email.trim().toLowerCase()).first<{ id: string }>();
+    if (!target) return failure(request, env, "Email này chưa đăng ký GPS-LIO", 404);
+    const now = Date.now();
+    await env.DB.prepare(
+      "INSERT INTO group_members (id, group_id, user_id, role, status, created_at) " +
+      "VALUES (?, ?, ?, 'member', 'pending', ?) " +
+      "ON CONFLICT(group_id, user_id) DO UPDATE SET status = 'pending', created_at = excluded.created_at"
+    ).bind(crypto.randomUUID(), groupId, target.id, now).run();
+    await notifyUser(
+      env,
+      target.id,
+      "group_invitation",
+      "Lời mời tham gia nhóm",
+      "Bạn được mời vào nhóm " + group.name,
+      { groupId }
+    );
+    return response(request, env, { groupId, status: "pending" }, 201);
+  }
+
+  const acceptGroupMatch = url.pathname.match(/^\/groups\/([^/]+)\/accept$/);
+  if (acceptGroupMatch && request.method === "POST") {
+    const groupId = decodeURIComponent(acceptGroupMatch[1]);
+    const result = await env.DB.prepare(
+      "UPDATE group_members SET status = 'accepted' " +
+      "WHERE group_id = ? AND user_id = ? AND status = 'pending'"
+    ).bind(groupId, user.id).run();
+    if (!result.meta.changes) return failure(request, env, "Không có lời mời nhóm đang chờ", 404);
+    return response(request, env, { groupId, status: "accepted" });
+  }
+
+  const groupDevicesMatch = url.pathname.match(/^\/groups\/([^/]+)\/devices$/);
+  if (groupDevicesMatch && request.method === "GET") {
+    const groupId = decodeURIComponent(groupDevicesMatch[1]);
+    const member = await env.DB.prepare(
+      "SELECT g.id FROM groups g LEFT JOIN group_members gm ON gm.group_id = g.id " +
+      "WHERE g.id = ? AND (g.owner_user_id = ? OR (gm.user_id = ? AND gm.status = 'accepted'))"
+    ).bind(groupId, user.id, user.id).first<{ id: string }>();
+    if (!member) return failure(request, env, "Bạn không thuộc nhóm này", 403);
+    const result = await env.DB.prepare(
+      "SELECT d.id, d.name, d.device_model, d.owner_user_id, u.email AS owner_email, " +
+      "d.last_seen_at FROM group_devices gd " +
+      "JOIN devices d ON d.id = gd.device_id " +
+      "JOIN users u ON u.id = d.owner_user_id " +
+      "WHERE gd.group_id = ? ORDER BY d.name"
+    ).bind(groupId).all();
+    return response(request, env, {
+      devices: result.results,
+      note: "Thành viên nhóm chỉ nhìn thấy danh sách. Muốn xem vị trí, chủ thiết bị vẫn phải chia sẻ riêng và người nhận phải chấp nhận."
+    });
+  }
+
+  if (groupDevicesMatch && request.method === "POST") {
+    const groupId = decodeURIComponent(groupDevicesMatch[1]);
+    const body = await readJson<{ deviceId?: string }>(request);
+    if (!body?.deviceId) return failure(request, env, "Thiếu mã thiết bị");
+    const group = await env.DB.prepare(
+      "SELECT id, owner_user_id FROM groups WHERE id = ?"
+    ).bind(groupId).first<{ id: string; owner_user_id: string }>();
+    if (!group || group.owner_user_id !== user.id) {
+      return failure(request, env, "Chỉ chủ nhóm được thêm thiết bị", 403);
+    }
+    if (!(await isDeviceOwner(env, user.id, body.deviceId))) {
+      return failure(request, env, "Bạn chỉ có thể thêm thiết bị do mình sở hữu", 403);
+    }
+    await env.DB.prepare(
+      "INSERT OR IGNORE INTO group_devices (group_id, device_id, added_by, created_at) VALUES (?, ?, ?, ?)"
+    ).bind(groupId, body.deviceId, user.id, Date.now()).run();
+    return response(request, env, { groupId, deviceId: body.deviceId }, 201);
+  }
+
+  const removeDeviceMatch = url.pathname.match(/^\/groups\/([^/]+)\/devices\/([^/]+)$/);
+  if (removeDeviceMatch && request.method === "DELETE") {
+    const groupId = decodeURIComponent(removeDeviceMatch[1]);
+    const deviceId = decodeURIComponent(removeDeviceMatch[2]);
+    const group = await env.DB.prepare(
+      "SELECT owner_user_id FROM groups WHERE id = ?"
+    ).bind(groupId).first<{ owner_user_id: string }>();
+    if (!group || group.owner_user_id !== user.id) {
+      return failure(request, env, "Chỉ chủ nhóm được gỡ thiết bị", 403);
+    }
+    await env.DB.prepare(
+      "DELETE FROM group_devices WHERE group_id = ? AND device_id = ?"
+    ).bind(groupId, deviceId).run();
+    return response(request, env, { removed: true });
+  }
+
+  const removeMemberMatch = url.pathname.match(/^\/groups\/([^/]+)\/members\/([^/]+)$/);
+  if (removeMemberMatch && request.method === "DELETE") {
+    const groupId = decodeURIComponent(removeMemberMatch[1]);
+    const memberId = decodeURIComponent(removeMemberMatch[2]);
+    const group = await env.DB.prepare(
+      "SELECT owner_user_id FROM groups WHERE id = ?"
+    ).bind(groupId).first<{ owner_user_id: string }>();
+    if (!group || (group.owner_user_id !== user.id && memberId !== user.id)) {
+      return failure(request, env, "Không có quyền gỡ thành viên", 403);
+    }
+    if (memberId === group.owner_user_id) {
+      return failure(request, env, "Không thể tự gỡ chủ nhóm");
+    }
+    await env.DB.prepare(
+      "DELETE FROM group_members WHERE group_id = ? AND user_id = ?"
+    ).bind(groupId, memberId).run();
+    return response(request, env, { removed: true });
+  }
+
+  return null;
+}
+
 async function handleDevices(
   request: Request,
   env: Env,
@@ -246,10 +526,34 @@ async function handleDevices(
       "INSERT INTO devices (id, owner_user_id, name, device_model, created_at, last_seen_at) " +
       "VALUES (?, ?, ?, ?, ?, ?) " +
       "ON CONFLICT(id) DO UPDATE SET name = excluded.name, " +
-      "device_model = excluded.device_model, last_seen_at = excluded.last_seen_at"
+      "device_model = excluded.device_model, last_seen_at = excluded.last_seen_at, offline_alert_at = NULL"
     ).bind(id, user.id, body.name.trim(), body.deviceModel || "", now, now).run();
 
-    return response(request, env, { id, ownerUserId: user.id }, 201);
+    if (!existing) {
+      await notifyUser(
+        env,
+        user.id,
+        "device_added",
+        "Đã thêm thiết bị",
+        body.name.trim() + " đã được thêm vào tài khoản",
+        { deviceId: id }
+      );
+      const admin = await env.DB.prepare(
+        "SELECT id FROM users WHERE email = ? COLLATE NOCASE AND role = 'admin' LIMIT 1"
+      ).bind(ADMIN_EMAIL).first<{ id: string }>();
+      if (admin && admin.id !== user.id) {
+        await notifyUser(
+          env,
+          admin.id,
+          "new_user_device",
+          "Có thiết bị mới",
+          body.name.trim() + " vừa được đăng ký",
+          { deviceId: id, ownerUserId: user.id }
+        );
+      }
+    }
+
+    return response(request, env, { id, ownerUserId: user.id }, existing ? 200 : 201);
   }
 
   return null;
@@ -305,8 +609,40 @@ async function handleLocationRoutes(
 
     if (statements.length === 0) return failure(request, env, "Không có điểm vị trí hợp lệ");
     await env.DB.batch(statements);
+    const deviceStatus = await env.DB.prepare(
+      "SELECT owner_user_id, name, offline_alert_at FROM devices WHERE id = ?"
+    ).bind(deviceId).first<{
+      owner_user_id: string;
+      name: string;
+      offline_alert_at: number | null;
+    }>();
+
+    if (deviceStatus?.offline_alert_at) {
+      await notifyUser(
+        env,
+        deviceStatus.owner_user_id,
+        "device_online",
+        "Thiết bị đã kết nối lại",
+        deviceStatus.name + " đã gửi vị trí trở lại",
+        { deviceId }
+      );
+      const recipients = await env.DB.prepare(
+        "SELECT recipient_user_id FROM shares WHERE device_id = ? AND status = 'accepted' AND can_live = 1"
+      ).bind(deviceId).all<{ recipient_user_id: string }>();
+      for (const recipient of recipients.results) {
+        await notifyUser(
+          env,
+          recipient.recipient_user_id,
+          "shared_device_online",
+          "Thiết bị được chia sẻ đã kết nối lại",
+          deviceStatus.name + " đã gửi vị trí trở lại",
+          { deviceId }
+        );
+      }
+    }
+
     await env.DB.prepare(
-      "UPDATE devices SET last_seen_at = ? WHERE id = ?"
+      "UPDATE devices SET last_seen_at = ?, offline_alert_at = NULL WHERE id = ?"
     ).bind(now, deviceId).run();
 
     const latest = accepted[accepted.length - 1];
@@ -458,6 +794,15 @@ async function handleShares(
       "SELECT id FROM shares WHERE device_id = ? AND recipient_user_id = ?"
     ).bind(body.deviceId, recipient.id).first<{ id: string }>();
 
+    await notifyUser(
+      env,
+      recipient.id,
+      "share_invitation",
+      "Lời mời chia sẻ vị trí",
+      user.email + " muốn chia sẻ vị trí thiết bị với bạn",
+      { shareId: stored?.id || shareId, deviceId: body.deviceId }
+    );
+
     return response(request, env, { shareId: stored?.id || shareId, status: "pending" }, 201);
   }
 
@@ -465,8 +810,14 @@ async function handleShares(
   if (acceptMatch && request.method === "POST") {
     const shareId = decodeURIComponent(acceptMatch[1]);
     const share = await env.DB.prepare(
-      "SELECT id, recipient_user_id, status FROM shares WHERE id = ?"
-    ).bind(shareId).first<{ id: string; recipient_user_id: string; status: string }>();
+      "SELECT id, recipient_user_id, owner_user_id, device_id, status FROM shares WHERE id = ?"
+    ).bind(shareId).first<{
+      id: string;
+      recipient_user_id: string;
+      owner_user_id: string;
+      device_id: string;
+      status: string;
+    }>();
 
     if (!share || share.recipient_user_id !== user.id) {
       return failure(request, env, "Không tìm thấy lời mời chia sẻ", 404);
@@ -476,6 +827,14 @@ async function handleShares(
     await env.DB.prepare(
       "UPDATE shares SET status = 'accepted', accepted_at = ? WHERE id = ?"
     ).bind(Date.now(), shareId).run();
+    await notifyUser(
+      env,
+      share.owner_user_id,
+      "share_accepted",
+      "Đã chấp nhận chia sẻ",
+      user.email + " đã chấp nhận xem vị trí được chia sẻ",
+      { shareId, deviceId: share.device_id }
+    );
     return response(request, env, { id: shareId, status: "accepted" });
   }
 
@@ -483,16 +842,33 @@ async function handleShares(
   if (revokeMatch && request.method === "DELETE") {
     const shareId = decodeURIComponent(revokeMatch[1]);
     const share = await env.DB.prepare(
-      "SELECT id, owner_user_id, device_id FROM shares WHERE id = ?"
-    ).bind(shareId).first<{ id: string; owner_user_id: string; device_id: string }>();
+      "SELECT id, owner_user_id, recipient_user_id, device_id FROM shares WHERE id = ?"
+    ).bind(shareId).first<{
+      id: string;
+      owner_user_id: string;
+      recipient_user_id: string;
+      device_id: string;
+    }>();
 
-    if (!share || share.owner_user_id !== user.id) {
-      return failure(request, env, "Chỉ chủ thiết bị được thu hồi chia sẻ", 403);
+    if (!share || (share.owner_user_id !== user.id && share.recipient_user_id !== user.id)) {
+      return failure(request, env, "Không có quyền ngừng chia sẻ này", 403);
     }
 
     await env.DB.prepare(
       "UPDATE shares SET status = 'revoked', revoked_at = ? WHERE id = ?"
     ).bind(Date.now(), shareId).run();
+
+    const otherUserId = share.owner_user_id === user.id
+      ? share.recipient_user_id
+      : share.owner_user_id;
+    await notifyUser(
+      env,
+      otherUserId,
+      "share_revoked",
+      "Quyền chia sẻ đã thay đổi",
+      "Một bên đã dừng chia sẻ vị trí thiết bị",
+      { shareId, deviceId: share.device_id }
+    );
 
     const room = env.LIVE_ROOMS.get(env.LIVE_ROOMS.idFromName(share.device_id));
     await room.fetch("https://live.internal/close", { method: "POST" });
@@ -642,6 +1018,9 @@ export default {
       handleLocationRoutes(request, env, user, url),
       handleShares(request, env, user, url),
       handleGeofences(request, env, user, url),
+      handleNotifications(request, env, user, url),
+      handleGroups(request, env, user, url),
+      handleAdmin(request, env, user, url),
       routeWebSocket(request, env, user, url)
     ];
 
@@ -655,32 +1034,29 @@ export default {
 };
 
 export class LiveRoom extends DurableObject<Env> {
-  private readonly sockets = new Set<WebSocket>();
-
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
 
     if (url.pathname === "/publish" && request.method === "POST") {
       const payload = await request.text();
-      for (const socket of this.sockets) {
+      for (const socket of this.ctx.getWebSockets()) {
         try {
           socket.send(payload);
         } catch {
-          this.sockets.delete(socket);
+          socket.close(1011, "Không thể gửi dữ liệu");
         }
       }
       return new Response("ok");
     }
 
     if (url.pathname === "/close" && request.method === "POST") {
-      for (const socket of this.sockets) {
+      for (const socket of this.ctx.getWebSockets()) {
         try {
           socket.close(1000, "Quyền chia sẻ đã bị thu hồi");
         } catch {
-          // Ignore sockets that are already closed.
+          // Socket có thể đã đóng.
         }
       }
-      this.sockets.clear();
       return new Response("closed");
     }
 
@@ -697,5 +1073,94 @@ export class LiveRoom extends DurableObject<Env> {
       status: 101,
       webSocket: client
     });
+  }
+
+  async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    if (message === "ping") socket.send("pong");
+  }
+
+  async webSocketClose(
+    socket: WebSocket,
+    code: number,
+    reason: string
+  ): Promise<void> {
+    if (code >= 1000 && code < 5000 && ![1004, 1005, 1006, 1015].includes(code)) {
+      socket.close(code, reason);
+    } else {
+      socket.close();
+    }
+  }
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url);
+
+    if (request.method === "OPTIONS") {
+      return new Response(null, {
+        status: 204,
+        headers: {
+          "access-control-allow-origin": env.ALLOWED_ORIGIN || "*",
+          "access-control-allow-headers": "authorization, content-type",
+          "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
+          "access-control-max-age": "86400"
+        }
+      });
+    }
+
+    if (url.pathname === "/health" && request.method === "GET") {
+      return response(request, env, { ok: true, service: "gps-lio-api" });
+    }
+
+    if (url.pathname === "/auth/google" && request.method === "POST") {
+      if (!env.SESSION_SECRET || !env.GOOGLE_CLIENT_ID ||
+          env.GOOGLE_CLIENT_ID.startsWith("REPLACE_")) {
+        return failure(request, env, "Máy chủ chưa cấu hình Google OAuth hoặc session secret", 503);
+      }
+      const result = await googleLogin(request, env);
+      if (result instanceof Response) return result;
+      return response(request, env, {
+        token: result.token,
+        user: result.user
+      });
+    }
+
+    if (!env.SESSION_SECRET || !env.GOOGLE_CLIENT_ID ||
+        env.GOOGLE_CLIENT_ID.startsWith("REPLACE_")) {
+      return failure(request, env, "Máy chủ chưa được cấu hình OAuth hoặc session secret", 503);
+    }
+
+    const user = await authenticate(request, env);
+    if (!user) return failure(request, env, "Phiên đăng nhập không hợp lệ hoặc đã hết hạn", 401);
+
+    if (url.pathname === "/me" && request.method === "GET") {
+      return response(request, env, { user });
+    }
+
+    const handlers = [
+      handleDevices(request, env, user, url),
+      handleLocationRoutes(request, env, user, url),
+      handleShares(request, env, user, url),
+      handleGeofences(request, env, user, url),
+      handleNotifications(request, env, user, url),
+      handleGroups(request, env, user, url),
+      handleAdmin(request, env, user, url),
+      routeWebSocket(request, env, user, url)
+    ];
+
+    for (const pending of handlers) {
+      const result = await pending;
+      if (result) return result;
+    }
+
+    return failure(request, env, "Không tìm thấy API", 404);
+  },
+
+  async scheduled(
+    controller: ScheduledController,
+    env: Env,
+    ctx: ExecutionContext
+  ): Promise<void> {
+    ctx.waitUntil(notifyOfflineDevices(env));
   }
 };
