@@ -38,6 +38,6 @@
 
 ## Trạng thái
 
-Đã có mã nguồn nền Android, API Cloudflare, migration D1 và các màn hình chính. Cloudflare CI đã kiểm tra TypeScript và dry-run thành công; Android đang được kiểm tra biên dịch Kotlin riêng (không tạo APK). Worker chưa deploy, OAuth chưa cấu hình, chưa kiểm thử trên điện thoại thật và chưa phát hành APK. Dịch vụ bản đồ công cộng không có cam kết SLA hoặc dung lượng vô hạn.
+Đã có mã nguồn nền Android, API Cloudflare, migration D1 và các màn hình chính. Cloudflare CI đã kiểm tra TypeScript và Wrangler dry-run thành công; Android `:app:compileDebugKotlin` đã biên dịch thành công trên GitHub Actions (chỉ compile, không tạo APK). Worker chưa deploy, OAuth chưa cấu hình, chưa kiểm thử trên điện thoại thật và chưa phát hành APK. Dịch vụ bản đồ công cộng không có cam kết SLA hoặc dung lượng vô hạn.
 
 Hướng dẫn cấu hình bằng tiếng Việt: [docs/HUONG_DAN_CAU_HINH_VI.md](docs/HUONG_DAN_CAU_HINH_VI.md).
