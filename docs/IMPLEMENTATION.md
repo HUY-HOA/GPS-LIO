@@ -10,9 +10,9 @@
 - Hàng đợi, mã thiết bị và trạng thái vùng địa lý được tách theo tài khoản/thiết bị.
 - Backend Cloudflare Worker/D1 cho tài khoản, thiết bị, vị trí, chia sẻ, lịch sử, nhóm, thông báo và Geofence.
 - Chia sẻ vị trí yêu cầu người nhận chấp nhận; cả chủ thiết bị và người nhận có thể dừng chia sẻ. Khi thu hồi, chỉ phiên xem của người nhận bị đóng.
-- Lịch sử nhiều thiết bị, phân trang; màn hình nhóm; màn hình quản trị chỉ đọc.
+- Lịch sử nhiều thiết bị, phân trang; chủ thiết bị có thể xác nhận xóa toàn bộ lịch sử máy chủ; màn hình nhóm; màn hình quản trị chỉ đọc.
 - Bản đồ cập nhật thiết bị được phép qua endpoint tổng hợp khoảng 30 giây/lần.
-- Geofence 50–2000 m, mặc định 200 m; Worker đánh giá các điểm GPS được đồng bộ, lưu trạng thái để tránh cảnh báo trùng và tạo thông báo vào/ra vùng.
+- Geofence 50–2000 m, mặc định 200 m; Worker đánh giá các điểm GPS được đồng bộ, lưu trạng thái và tạo thông báo vào/ra vùng. Android chống hiện lặp cùng sự kiện khi nhận tại chỗ rồi nhận lại từ máy chủ.
 - Hướng dẫn cấu hình tiếng Việt: `docs/HUONG_DAN_CAU_HINH_VI.md`.
 
 ## Kiểm tra tự động
@@ -29,7 +29,7 @@
 2. Deploy Worker, thêm `SESSION_SECRET`, điền URL Worker vào Android.
 3. Kiểm thử end-to-end: đăng nhập, đăng ký thiết bị, gửi GPS, nhận chia sẻ, thu hồi quyền, lịch sử và Geofence.
 4. Android chưa kết nối WebSocket trực tiếp; vị trí thiết bị khác trên bản đồ làm mới khoảng 30 giây, không phải real-time từng giây. Durable Object đã gắn phiên theo user để thu hồi đúng người khi bật WebSocket client.
-5. Thông báo không dùng FCM; app kiểm tra định kỳ và không thể được máy chủ đánh thức sau khi Android force-stop.
+5. Thông báo không dùng FCM; Android lấy thông báo qua WorkManager mỗi khi công việc đồng bộ chạy và sau khi gửi GPS. WorkManager có thể bị trì hoãn; máy chủ không thể đánh thức ứng dụng sau khi Android force-stop.
 6. Quản trị hiện xem danh sách tài khoản/thiết bị; chưa có chức năng khóa/xóa người dùng.
 7. Nhóm chỉ gom thành viên/thiết bị; không tự cấp quyền xem vị trí.
 8. Chưa hoàn thành xuất dữ liệu, sao lưu/khôi phục, lưu trữ R2 và cảnh báo hạn mức; lưu lịch sử lâu dài không có nghĩa dung lượng miễn phí vô hạn.
@@ -48,5 +48,5 @@
 - Admin không thể bí mật bật theo dõi trên thiết bị khác.
 - Người sở hữu phải chủ động bật theo dõi và cấp quyền Android.
 - Mỗi lời mời chia sẻ phải được người nhận chấp nhận.
-- Mã thiết bị và hàng đợi GPS cục bộ tách theo tài khoản.
+- Mã thiết bị và hàng đợi GPS cục bộ tách theo tài khoản; tọa độ trong hàng đợi được mã hóa bằng Android Keystore.
 - Không lưu OAuth secret, SESSION_SECRET, Cloudflare API Token hoặc keystore trong repository.
