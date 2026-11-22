@@ -48,9 +48,13 @@ class LocationQueueDb private constructor(context: Context) :
             .put("accuracyMeters", fix.accuracyMeters)
             .put("capturedAt", fix.capturedAtMillis)
 
+        val encryptedPayload = runCatching {
+            SessionStore.encryptQueuePayload(payload.toString())
+        }.getOrNull() ?: return
+
         val values = ContentValues().apply {
             put("id", fix.id)
-            put("payload", payload.toString())
+            put("payload", encryptedPayload)
             put("created_at", System.currentTimeMillis())
             put("account_id", accountId)
         }
@@ -69,9 +73,16 @@ class LocationQueueDb private constructor(context: Context) :
             arrayOf(accountId, limit.toString())
         ).use { cursor ->
             while (cursor.moveToNext()) {
+                val storedPayload = cursor.getString(1)
+                val decodedPayload = runCatching {
+                    SessionStore.decryptQueuePayload(storedPayload)
+                }.getOrElse {
+                    // Older GPS-LIO versions stored queue JSON as plaintext.
+                    storedPayload
+                }
                 result += QueuedLocation(
                     id = cursor.getString(0),
-                    payload = JSONObject(cursor.getString(1)),
+                    payload = JSONObject(decodedPayload),
                     accountId = cursor.getString(2)
                 )
             }
