@@ -9,14 +9,13 @@ Tài liệu này dùng cho người thao tác bằng điện thoại. Không g�
 3. Không cần mua domain để thử Worker; có thể dùng địa chỉ workers.dev.
 4. Không cần thêm thẻ để tạo tài khoản, nhưng dịch vụ miễn phí vẫn có hạn mức.
 
-## 2. Tạo cơ sở dữ liệu D1
+## 2. Cơ sở dữ liệu D1 đã tạo
 
-1. Cloudflare Dashboard > Workers & Pages > D1 SQL Database (có thể nằm trong Storage & databases > D1).
-2. Nhấn Create database.
-3. Đặt tên chính xác gps-lio-db.
-4. Mở cơ sở dữ liệu vừa tạo, sao chép Database ID.
+D1 `gps-lio-db` đã được tạo trong đúng Cloudflare account GPS-LIO, khu vực APAC.
 
-Không cần tự chạy SQL. Workflow triển khai sẽ áp dụng các tệp migration.
+- Database ID: `0d431d34-4356-4500-a76c-d2ddf51b5c05`
+- ID đã được ghi vào `cloudflare/wrangler.jsonc`.
+- Không tạo thêm database khác và không cần nhập SQL thủ công. Workflow triển khai sẽ áp dụng các tệp migration.
 
 ## 3. Tạo Google OAuth
 
@@ -41,8 +40,8 @@ Mở https://github.com/HUY-HOA/GPS-LIO.
 
 ### cloudflare/wrangler.jsonc
 Nhấn biểu tượng bút chì và thay:
-- REPLACE_WITH_D1_DATABASE_ID bằng Database ID D1.
-- REPLACE_WITH_GOOGLE_WEB_CLIENT_ID bằng Web Client ID.
+- Database ID đã được cấu hình sẵn.
+- REPLACE_WITH_GOOGLE_WEB_CLIENT_ID bằng Google Web Client ID thật.
 
 Giữ nguyên tên database gps-lio-db, Worker gps-lio-api và binding LIVE_ROOMS.
 
@@ -81,7 +80,7 @@ Không tạo secret GOOGLE_CLIENT_ID. Đây là Client ID công khai và đượ
 
 ## 7. Deploy Worker và đặt SESSION_SECRET
 
-Sau khi hoàn thành bước 2, 4, 5, 6:
+Sau khi hoàn thành bước 3, 4, 5, 6:
 
 1. GitHub > GPS-LIO > Actions.
 2. Chọn GPS-LIO Cloudflare deploy.
@@ -139,6 +138,6 @@ Không tạo các Secret trên cho đến khi bạn đã tạo và sao lưu keys
 - Android có thể trì hoãn GPS và tác vụ nền do tiết kiệm pin hoặc tùy biến của nhà sản xuất.
 - Nhóm chỉ gom thành viên/thiết bị; vào nhóm không tự động cấp quyền xem vị trí. Chủ thiết bị vẫn phải chia sẻ và người nhận phải chấp nhận.
 
-Thứ tự thực hiện: hoàn thành Bước 1-6 trước. Sau đó chạy workflow deploy theo Bước 7. Khi Worker đã xuất hiện, thêm SESSION_SECRET ở Bước 7 và deploy lại nếu Dashboard yêu cầu. Tiếp theo lấy URL Worker cập nhật vào strings.xml. Bạn không cần gửi API Token, Account ID, SESSION_SECRET hay khóa ký trong cuộc trò chuyện.
+Thứ tự thực hiện: hoàn thành Bước 3-6 trước. Sau đó chạy workflow deploy theo Bước 7. Khi Worker đã xuất hiện, thêm SESSION_SECRET ở Bước 7 và deploy lại nếu Dashboard yêu cầu. Tiếp theo lấy URL Worker cập nhật vào strings.xml. Bạn không cần gửi API Token, Account ID, SESSION_SECRET hay khóa ký trong cuộc trò chuyện.
 
 Chưa build APK cho đến khi bạn gửi đúng lệnh BUILD APK.
