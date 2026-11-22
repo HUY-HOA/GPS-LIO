@@ -5,7 +5,7 @@
   "compatibility_date": "2026-11-22",
   "compatibility_flags": ["nodejs_compat"],
   "vars": {
-    "GOOGLE_CLIENT_ID": "REPLACE_WITH_GOOGLE_WEB_CLIENT_ID",
+    "GOOGLE_CLIENT_ID": "439668994564-0spl29th8u4lkoqku1titcre0gadd2n5.apps.googleusercontent.com",
     "ALLOWED_ORIGIN": "*"
   },
   "observability": {
