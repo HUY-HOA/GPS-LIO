@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -29,6 +30,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -60,6 +62,8 @@ import com.huyhoa.gpslio.map.LibertyMap
 import com.huyhoa.gpslio.map.RemoteMapPoint
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.text.DateFormat
+import java.util.Date
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -90,6 +94,7 @@ fun GpsLioApp() {
     var adminDevices by remember { mutableStateOf(emptyList<JSONObject>()) }
     var selectedGroupDevices by remember { mutableStateOf(emptyList<JSONObject>()) }
     var selectedGroupId by remember { mutableStateOf("") }
+    var selectedHistoryDeviceId by remember { mutableStateOf("") }
 
     val tracking by TrackingState.isTracking.collectAsState()
     val lastFix by TrackingState.lastFix.collectAsState()
@@ -108,32 +113,32 @@ fun GpsLioApp() {
         }
     }
 
-    LaunchedEffect(loggedUser, selectedTab) {
+    LaunchedEffect(loggedUser, selectedTab, selectedHistoryDeviceId) {
         if (loggedUser == null) return@LaunchedEffect
         try {
             when (selectedTab) {
                 TAB_MAP -> {
                     while (true) {
-                        val list = ApiClient.devices(context).toObjectList()
-                        devices = list
-                        val points = mutableListOf<RemoteMapPoint>()
-                        for (device in list) {
-                            val deviceId = device.optString("id")
-                            val location = runCatching {
-                                ApiClient.liveLocation(context, deviceId)
-                            }.getOrNull() ?: continue
-                            if (!location.has("latitude") || !location.has("longitude")) continue
-                            if (deviceId == DeviceStore.id(context) && lastFix != null) continue
-                            points += RemoteMapPoint(
-                                deviceId = deviceId,
-                                name = device.optString("name", "Thiết bị"),
-                                latitude = location.optDouble("latitude"),
-                                longitude = location.optDouble("longitude"),
-                                accuracyMeters = location.optDouble("accuracy_meters", -1.0),
-                                capturedAt = location.optLong("captured_at")
-                            )
+                        try {
+                            val list = ApiClient.liveLocations(context).toObjectList()
+                            livePoints = list.mapNotNull { item ->
+                                val deviceId = item.optString("device_id")
+                                if (deviceId.isBlank() || deviceId == DeviceStore.id(context)) {
+                                    null
+                                } else {
+                                    RemoteMapPoint(
+                                        deviceId = deviceId,
+                                        name = item.optString("device_name", "Thiết bị"),
+                                        latitude = item.optDouble("latitude"),
+                                        longitude = item.optDouble("longitude"),
+                                        accuracyMeters = item.optDouble("accuracy_meters", -1.0),
+                                        capturedAt = item.optLong("captured_at")
+                                    )
+                                }
+                            }
+                        } catch (error: Exception) {
+                            message = error.message ?: "Chưa tải được vị trí các thiết bị"
                         }
-                        livePoints = points
                         delay(30_000)
                     }
                 }
@@ -146,8 +151,15 @@ fun GpsLioApp() {
                     shares = result.toObjectList()
                 }
                 TAB_HISTORY -> {
-                    val result = ApiClient.history(context, DeviceStore.id(context), 100)
-                    history = result.toObjectList()
+                    devices = ApiClient.devices(context).toObjectList()
+                    val availableIds = devices.map { it.optString("id") }
+                    val targetId = selectedHistoryDeviceId
+                        .takeIf { it.isNotBlank() && it in availableIds }
+                        ?: DeviceStore.id(context)
+                    if (selectedHistoryDeviceId != targetId) {
+                        selectedHistoryDeviceId = targetId
+                    }
+                    history = ApiClient.history(context, targetId, 300).toObjectList()
                 }
                 TAB_GEOFENCES -> {
                     val result = ApiClient.geofences(context)
@@ -355,11 +367,16 @@ fun GpsLioApp() {
                                     },
                                     busy = busy
                                 )
-                                TAB_HISTORY -> HistoryScreen(history = history)
+                                TAB_HISTORY -> HistoryScreen(
+                                    history = history,
+                                    devices = devices,
+                                    selectedDeviceId = selectedHistoryDeviceId.ifBlank { DeviceStore.id(context) },
+                                    onSelectDevice = { selectedHistoryDeviceId = it }
+                                )
                                 TAB_GEOFENCES -> GeofenceScreen(
                                     fences = geofences,
                                     hasLocation = lastFix != null,
-                                    onCreate = { name ->
+                                    onCreate = { name, radius ->
                                         val fix = lastFix
                                         if (fix == null) {
                                             message = "Cần lấy được vị trí hiện tại trước khi tạo vùng"
@@ -375,7 +392,7 @@ fun GpsLioApp() {
                                                         200.0
                                                     )
                                                     geofences = ApiClient.geofences(context).toObjectList()
-                                                    message = "Đã tạo vùng cảnh báo bán kính 200 m"
+                                                    message = "Đã tạo vùng cảnh báo bán kính " + radius.toInt() + " m"
                                                 } catch (error: Exception) {
                                                     message = error.message ?: "Không tạo được vùng cảnh báo"
                                                 } finally {
@@ -399,6 +416,7 @@ fun GpsLioApp() {
                                 )
                                 TAB_GROUPS -> GroupsScreen(
                                     groups = groups,
+                                    currentUserId = loggedUser?.optString("id").orEmpty(),
                                     groupDevices = selectedGroupDevices,
                                     selectedGroupId = selectedGroupId,
                                     busy = busy,
@@ -698,6 +716,7 @@ private fun SharesScreen(
 @Composable
 private fun GroupsScreen(
     groups: List<JSONObject>,
+    currentUserId: String,
     groupDevices: List<JSONObject>,
     selectedGroupId: String,
     busy: Boolean,
@@ -752,20 +771,22 @@ private fun GroupsScreen(
                         if (pending) {
                             Button(onClick = { onAccept(id) }) { Text("Chấp nhận lời mời") }
                         } else {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(onClick = { onViewDevices(id) }) {
-                                    Text("Xem thiết bị")
-                                }
-                                OutlinedButton(onClick = { onAddDevice(id) }) {
-                                    Text("Thêm thiết bị này")
-                                }
+                            OutlinedButton(onClick = { onViewDevices(id) }) {
+                                Text("Xem thiết bị")
                             }
-                            if (inviteEmail.contains("@")) {
-                                TextButton(
-                                    onClick = { onInvite(id, inviteEmail) },
-                                    enabled = !busy
-                                ) {
-                                    Text("Mời email vào nhóm")
+                            if (group.optString("owner_user_id") == currentUserId) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(onClick = { onAddDevice(id) }) {
+                                        Text("Thêm thiết bị này")
+                                    }
+                                    if (inviteEmail.contains("@")) {
+                                        TextButton(
+                                            onClick = { onInvite(id, inviteEmail) },
+                                            enabled = !busy
+                                        ) {
+                                            Text("Mời email vào nhóm")
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -825,16 +846,33 @@ private fun AdminScreen(
 }
 
 @Composable
-private fun HistoryScreen(history: List<JSONObject>) {
+private fun HistoryScreen(
+    history: List<JSONObject>,
+    devices: List<JSONObject>,
+    selectedDeviceId: String,
+    onSelectDevice: (String) -> Unit
+) {
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-        Text("Lịch sử vị trí của thiết bị này", style = MaterialTheme.typography.titleLarge)
-        Text("Tối đa 100 điểm gần nhất đang được tải trong màn hình này.", style = MaterialTheme.typography.bodySmall)
+        Text("Lịch sử di chuyển", style = MaterialTheme.typography.titleLarge)
+        Text("Chọn thiết bị mà bạn sở hữu hoặc được chủ thiết bị cho phép xem lịch sử.", style = MaterialTheme.typography.bodySmall)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(devices) { device ->
+                val id = device.optString("id")
+                OutlinedButton(
+                    onClick = { onSelectDevice(id) },
+                    enabled = id != selectedDeviceId
+                ) {
+                    Text(device.optString("name", "Thiết bị"))
+                }
+            }
+        }
+        Text("Đang hiển thị tối đa 300 điểm mới nhất.", style = MaterialTheme.typography.bodySmall)
         LazyColumn {
             items(history) { point ->
                 Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                     Column(Modifier.padding(10.dp)) {
                         Text(
-                            point.optString("captured_at"),
+                            DateFormat.getDateTimeInstance().format(Date(point.optLong("captured_at"))),
                             style = MaterialTheme.typography.labelSmall
                         )
                         Text(
@@ -857,11 +895,12 @@ private fun HistoryScreen(history: List<JSONObject>) {
 private fun GeofenceScreen(
     fences: List<JSONObject>,
     hasLocation: Boolean,
-    onCreate: (String) -> Unit,
+    onCreate: (String, Double) -> Unit,
     onDelete: (String) -> Unit,
     busy: Boolean
 ) {
     var name by remember { mutableStateOf("") }
+    var radius by remember { mutableStateOf(200f) }
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         Text("Vùng cảnh báo", style = MaterialTheme.typography.titleLarge)
         Text(
@@ -875,12 +914,19 @@ private fun GeofenceScreen(
             label = { Text("Tên vùng, ví dụ: Nhà") },
             singleLine = true
         )
+        Text("Bán kính: " + radius.toInt() + " m", style = MaterialTheme.typography.bodyMedium)
+        Slider(
+            value = radius,
+            onValueChange = { radius = it },
+            valueRange = 50f..2000f,
+            steps = 38
+        )
         Button(
-            onClick = { onCreate(name); name = "" },
+            onClick = { onCreate(name, radius.toDouble()); name = "" },
             enabled = name.isNotBlank() && hasLocation && !busy,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("Tạo vùng 200 m quanh vị trí hiện tại")
+            Text("Tạo vùng quanh vị trí hiện tại")
         }
         Spacer(Modifier.height(8.dp))
         LazyColumn {
