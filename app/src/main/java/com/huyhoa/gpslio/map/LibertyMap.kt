@@ -32,6 +32,7 @@ private const val DARK_STYLE_URL = "https://tiles.openfreemap.org/styles/dark"
 fun LibertyMap(
     darkMode: Boolean,
     lastFix: LocationFix?,
+    remotePoints: List<RemoteMapPoint>,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -39,6 +40,7 @@ fun LibertyMap(
     val mapView = remember(context) { createMapView(context) }
     var mapInstance by remember { mutableStateOf<MapLibreMap?>(null) }
     var userMarker by remember { mutableStateOf<Marker?>(null) }
+    var remoteMarkers by remember { mutableStateOf<Map<String, Marker>>(emptyMap()) }
     var firstFixHandled by remember { mutableStateOf(false) }
 
     AndroidView(
@@ -80,6 +82,25 @@ fun LibertyMap(
         }
     }
 
+    LaunchedEffect(remotePoints, mapInstance) {
+        val map = mapInstance ?: return@LaunchedEffect
+        val currentIds = remotePoints.map { it.deviceId }.toSet()
+        remoteMarkers.filterKeys { it !in currentIds }.forEach { (_, marker) ->
+            map.removeMarker(marker)
+        }
+        val nextMarkers = remoteMarkers.filterKeys { it in currentIds }.toMutableMap()
+        remotePoints.forEach { point ->
+            nextMarkers[point.deviceId]?.let { map.removeMarker(it) }
+            nextMarkers[point.deviceId] = map.addMarker(
+                MarkerOptions()
+                    .position(LatLng(point.latitude, point.longitude))
+                    .title(point.name)
+                    .snippet("Cập nhật: " + point.capturedAt)
+            )
+        }
+        remoteMarkers = nextMarkers
+    }
+
     DisposableEffect(lifecycleOwner, mapView) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -92,6 +113,9 @@ fun LibertyMap(
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
+        val currentState = lifecycleOwner.lifecycle.currentState
+        if (currentState.isAtLeast(Lifecycle.State.STARTED)) mapView.onStart()
+        if (currentState.isAtLeast(Lifecycle.State.RESUMED)) mapView.onResume()
 
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)

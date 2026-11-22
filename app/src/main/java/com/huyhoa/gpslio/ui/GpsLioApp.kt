@@ -57,6 +57,8 @@ import com.huyhoa.gpslio.data.SyncScheduler
 import com.huyhoa.gpslio.location.LocationTrackingService
 import com.huyhoa.gpslio.location.TrackingState
 import com.huyhoa.gpslio.map.LibertyMap
+import com.huyhoa.gpslio.map.RemoteMapPoint
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -80,6 +82,7 @@ fun GpsLioApp() {
     var shares by remember { mutableStateOf(emptyList<JSONObject>()) }
     var history by remember { mutableStateOf(emptyList<JSONObject>()) }
     var geofences by remember { mutableStateOf(emptyList<JSONObject>()) }
+    var livePoints by remember { mutableStateOf(emptyList<RemoteMapPoint>()) }
 
     val tracking by TrackingState.isTracking.collectAsState()
     val lastFix by TrackingState.lastFix.collectAsState()
@@ -102,6 +105,31 @@ fun GpsLioApp() {
         if (loggedUser == null) return@LaunchedEffect
         try {
             when (selectedTab) {
+                TAB_MAP -> {
+                    while (true) {
+                        val list = ApiClient.devices(context).toObjectList()
+                        devices = list
+                        val points = mutableListOf<RemoteMapPoint>()
+                        for (device in list) {
+                            val deviceId = device.optString("id")
+                            val location = runCatching {
+                                ApiClient.liveLocation(context, deviceId)
+                            }.getOrNull() ?: continue
+                            if (!location.has("latitude") || !location.has("longitude")) continue
+                            if (deviceId == DeviceStore.id(context) && lastFix != null) continue
+                            points += RemoteMapPoint(
+                                deviceId = deviceId,
+                                name = device.optString("name", "Thiết bị"),
+                                latitude = location.optDouble("latitude"),
+                                longitude = location.optDouble("longitude"),
+                                accuracyMeters = location.optDouble("accuracy_meters", -1.0),
+                                capturedAt = location.optLong("captured_at")
+                            )
+                        }
+                        livePoints = points
+                        delay(30_000)
+                    }
+                }
                 TAB_DEVICES -> {
                     val result = ApiClient.devices(context)
                     devices = result.toObjectList()
@@ -226,6 +254,7 @@ fun GpsLioApp() {
                                     darkMode = darkMode,
                                     tracking = tracking,
                                     lastFix = lastFix,
+                                    remotePoints = livePoints,
                                     status = status,
                                     onStart = {
                                         val permissions = mutableListOf(
@@ -394,6 +423,7 @@ private fun MapScreen(
     darkMode: Boolean,
     tracking: Boolean,
     lastFix: com.huyhoa.gpslio.location.LocationFix?,
+    remotePoints: List<RemoteMapPoint>,
     status: String,
     onStart: () -> Unit,
     onStop: () -> Unit,
@@ -404,6 +434,7 @@ private fun MapScreen(
             LibertyMap(
                 darkMode = darkMode,
                 lastFix = lastFix,
+                remotePoints = remotePoints,
                 modifier = Modifier.fillMaxSize()
             )
             Card(
@@ -542,8 +573,10 @@ private fun SharesScreen(
                         )
                         Text("Trạng thái: " + share.optString("status"), style = MaterialTheme.typography.bodySmall)
                         Text(
-                            "Quyền: vị trí trực tiếp " + if (share.optInt("can_live") == 1) "có" else "không" +
-                                " · lịch sử " + if (share.optInt("can_history") == 1) "có" else "không",
+                            "Quyền: vị trí trực tiếp " +
+                                (if (share.optInt("can_live") == 1) "có" else "không") +
+                                " · lịch sử " +
+                                (if (share.optInt("can_history") == 1) "có" else "không"),
                             style = MaterialTheme.typography.bodySmall
                         )
                         if (pending && isRecipient) {
