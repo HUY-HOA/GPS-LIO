@@ -1,0 +1,213 @@
+package com.huyhoa.gpslio.data
+
+import android.content.Context
+import com.huyhoa.gpslio.R
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+object ApiClient {
+    suspend fun loginGoogle(context: Context, idToken: String): JSONObject =
+        withContext(Dispatchers.IO) {
+            val result = request(
+                context = context,
+                path = "/auth/google",
+                method = "POST",
+                token = null,
+                body = JSONObject().put("idToken", idToken)
+            )
+            SessionStore.save(
+                context,
+                result.getString("token"),
+                result.getJSONObject("user")
+            )
+            registerCurrentDevice(context)
+            SyncScheduler.enqueue(context)
+            result.getJSONObject("user")
+        }
+
+    suspend fun registerCurrentDevice(context: Context): JSONObject =
+        withContext(Dispatchers.IO) {
+            request(
+                context = context,
+                path = "/devices",
+                method = "POST",
+                body = JSONObject()
+                    .put("id", DeviceStore.id(context))
+                    .put("name", DeviceStore.displayName())
+                    .put("deviceModel", DeviceStore.model())
+            )
+        }
+
+    suspend fun devices(context: Context): JSONArray = withContext(Dispatchers.IO) {
+        request(context, "/devices", "GET").optJSONArray("devices") ?: JSONArray()
+    }
+
+    suspend fun shares(context: Context): JSONArray = withContext(Dispatchers.IO) {
+        request(context, "/shares", "GET").optJSONArray("shares") ?: JSONArray()
+    }
+
+    suspend fun createShare(context: Context, email: String): JSONObject =
+        withContext(Dispatchers.IO) {
+            request(
+                context,
+                "/shares",
+                "POST",
+                body = JSONObject()
+                    .put("deviceId", DeviceStore.id(context))
+                    .put("recipientEmail", email.trim())
+                    .put("canLive", true)
+                    .put("canHistory", true)
+            )
+        }
+
+    suspend fun acceptShare(context: Context, shareId: String): JSONObject =
+        withContext(Dispatchers.IO) {
+            request(
+                context,
+                "/shares/" + encodePath(shareId) + "/accept",
+                "POST",
+                body = JSONObject()
+            )
+        }
+
+    suspend fun revokeShare(context: Context, shareId: String): JSONObject =
+        withContext(Dispatchers.IO) {
+            request(context, "/shares/" + encodePath(shareId), "DELETE")
+        }
+
+    suspend fun history(context: Context, deviceId: String, limit: Int = 100): JSONArray =
+        withContext(Dispatchers.IO) {
+            request(
+                context,
+                "/devices/" + encodePath(deviceId) + "/history?limit=" + limit.coerceIn(1, 500),
+                "GET"
+            ).optJSONArray("locations") ?: JSONArray()
+        }
+
+    suspend fun geofences(context: Context): JSONArray = withContext(Dispatchers.IO) {
+        request(context, "/geofences", "GET").optJSONArray("geofences") ?: JSONArray()
+    }
+
+    suspend fun createGeofence(
+        context: Context,
+        name: String,
+        latitude: Double,
+        longitude: Double,
+        radiusMeters: Double = 200.0
+    ): JSONObject = withContext(Dispatchers.IO) {
+        request(
+            context,
+            "/geofences",
+            "POST",
+            body = JSONObject()
+                .put("deviceId", DeviceStore.id(context))
+                .put("name", name.trim())
+                .put("latitude", latitude)
+                .put("longitude", longitude)
+                .put("radiusMeters", radiusMeters)
+                .put("enabled", true)
+        )
+    }
+
+    suspend fun deleteGeofence(context: Context, id: String): JSONObject =
+        withContext(Dispatchers.IO) {
+            request(context, "/geofences/" + encodePath(id), "DELETE")
+        }
+
+    fun syncPending(context: Context) {
+        val token = SessionStore.token(context) ?: return
+        request(
+            context,
+            "/devices",
+            "POST",
+            token = token,
+            body = JSONObject()
+                .put("id", DeviceStore.id(context))
+                .put("name", DeviceStore.displayName())
+                .put("deviceModel", DeviceStore.model())
+        )
+
+        val queue = LocationQueueDb.get(context)
+        while (true) {
+            val batch = queue.nextBatch(100)
+            if (batch.isEmpty()) break
+
+            val locations = JSONArray()
+            batch.forEach { locations.put(it.payload) }
+
+            request(
+                context,
+                "/devices/" + encodePath(DeviceStore.id(context)) + "/locations",
+                "POST",
+                token = token,
+                body = JSONObject().put("locations", locations)
+            )
+
+            queue.delete(batch.map { it.id })
+            if (batch.size < 100) break
+        }
+    }
+
+    private fun request(
+        context: Context,
+        path: String,
+        method: String,
+        token: String? = SessionStore.token(context),
+        body: JSONObject? = null
+    ): JSONObject {
+        val baseUrl = context.getString(R.string.api_base_url).trimEnd('/')
+        require(
+            baseUrl.startsWith("https://") &&
+                !baseUrl.contains("THAY_SUBDOMAIN")
+        ) {
+            "Chưa cấu hình địa chỉ Cloudflare Worker trong strings.xml"
+        }
+
+        val connection = URL(baseUrl + path).openConnection() as HttpURLConnection
+        connection.requestMethod = method
+        connection.connectTimeout = 15_000
+        connection.readTimeout = 20_000
+        connection.setRequestProperty("Accept", "application/json")
+        connection.setRequestProperty("Cache-Control", "no-store")
+
+        if (!token.isNullOrBlank()) {
+            connection.setRequestProperty("Authorization", "Bearer " + token)
+        }
+
+        if (body != null) {
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            connection.outputStream.use {
+                it.write(body.toString().toByteArray(Charsets.UTF_8))
+            }
+        }
+
+        try {
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            val json = if (text.isBlank()) JSONObject() else runCatching {
+                JSONObject(text)
+            }.getOrElse { JSONObject().put("message", text) }
+
+            if (status !in 200..299) {
+                throw ApiException(
+                    status,
+                    json.optString("error", json.optString("message", "Lỗi máy chủ"))
+                )
+            }
+            return json
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun encodePath(value: String): String =
+        java.net.URLEncoder.encode(value, Charsets.UTF_8.name()).replace("+", "%20")
+
+    class ApiException(val statusCode: Int, message: String) : Exception(message)
+}

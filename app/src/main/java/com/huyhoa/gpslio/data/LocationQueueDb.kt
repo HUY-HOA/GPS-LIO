@@ -1,0 +1,99 @@
+package com.huyhoa.gpslio.data
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import com.huyhoa.gpslio.location.LocationFix
+import org.json.JSONObject
+
+data class QueuedLocation(
+    val id: String,
+    val payload: JSONObject
+)
+
+class LocationQueueDb private constructor(context: Context) :
+    SQLiteOpenHelper(context.applicationContext, DATABASE_NAME, null, DATABASE_VERSION) {
+
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE pending_locations (" +
+                "id TEXT PRIMARY KEY NOT NULL, " +
+                "payload TEXT NOT NULL, " +
+                "created_at INTEGER NOT NULL)"
+        )
+        db.execSQL("CREATE INDEX idx_pending_created ON pending_locations(created_at)")
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) {
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_pending_created ON pending_locations(created_at)")
+        }
+    }
+
+    fun enqueue(fix: LocationFix) {
+        val payload = JSONObject()
+            .put("id", fix.id)
+            .put("latitude", fix.latitude)
+            .put("longitude", fix.longitude)
+            .put("accuracyMeters", fix.accuracyMeters)
+            .put("capturedAt", fix.capturedAtMillis)
+
+        val values = ContentValues().apply {
+            put("id", fix.id)
+            put("payload", payload.toString())
+            put("created_at", System.currentTimeMillis())
+        }
+        writableDatabase.insertWithOnConflict(
+            "pending_locations",
+            null,
+            values,
+            SQLiteDatabase.CONFLICT_IGNORE
+        )
+    }
+
+    fun nextBatch(limit: Int = 100): List<QueuedLocation> {
+        val result = mutableListOf<QueuedLocation>()
+        readableDatabase.rawQuery(
+            "SELECT id, payload FROM pending_locations ORDER BY created_at ASC LIMIT ?",
+            arrayOf(limit.toString())
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                result += QueuedLocation(
+                    id = cursor.getString(0),
+                    payload = JSONObject(cursor.getString(1))
+                )
+            }
+        }
+        return result
+    }
+
+    fun delete(ids: List<String>) {
+        if (ids.isEmpty()) return
+        val placeholders = ids.joinToString(",") { "?" }
+        writableDatabase.delete(
+            "pending_locations",
+            "id IN (" + placeholders + ")",
+            ids.toTypedArray()
+        )
+    }
+
+    fun count(): Int {
+        readableDatabase.rawQuery("SELECT COUNT(*) FROM pending_locations", null).use {
+            return if (it.moveToFirst()) it.getInt(0) else 0
+        }
+    }
+
+    companion object {
+        private const val DATABASE_NAME = "gps_lio_queue.db"
+        private const val DATABASE_VERSION = 1
+
+        @Volatile
+        private var instance: LocationQueueDb? = null
+
+        fun get(context: Context): LocationQueueDb =
+            instance ?: synchronized(this) {
+                instance ?: LocationQueueDb(context).also { instance = it }
+            }
+    }
+}
