@@ -89,45 +89,29 @@ Sau khi hoàn thành bước 3, 4, 5, 6:
 7. Deploy Worker lại nếu Dashboard yêu cầu để phiên bản mới nhận Secret.
 8. API URL đã được ghi vào `strings.xml`; không cần sửa lại URL.
 
-## 8. Tạo khóa ký APK riêng (làm trước lần phát hành đầu tiên)
+## 8. Dùng khóa ký APK chung AILIO
 
-Khóa này dùng để ký mọi bản GPS-LIO release. Nếu mất khóa, bạn có thể không cập nhật được bản APK đã phát hành bằng cùng package ID. Hãy giữ một bản sao lưu ngoại tuyến an toàn.
+GPS-LIO dùng chung keystore AILIO với AUTU-LIO và COC-LIO theo lựa chọn đã thống nhất. Không tạo thêm keystore riêng cho GPS-LIO.
 
-Trên máy tính có JDK hoặc trong Termux đã cài OpenJDK, chạy:
+- Alias đã thống nhất: `ailio_shared`.
+- File keystore: `ailio-shared-release.jks` (giữ bản sao lưu an toàn).
+- Cùng một keystore và cùng ba mật khẩu phải được dùng cho cả ba repository.
+- Không đưa file JKS hoặc mật khẩu vào repository, không gửi chúng trong cuộc trò chuyện.
 
-```bash
-keytool -genkeypair -v -keystore gps-lio-release.jks -alias gps-lio -keyalg RSA -keysize 4096 -validity 10000 -storetype JKS
-```
-
-- Tự đặt mật khẩu kho khóa và mật khẩu khóa; không dùng chung mật khẩu với Gmail.
-- Ghi nhớ Alias là `gps-lio` (hoặc thay GitHub Secret tương ứng nếu bạn chọn alias khác).
-- Không tải tệp `gps-lio-release.jks` lên GitHub và không gửi tệp này trong cuộc trò chuyện.
-
-Chuyển keystore sang Base64 để lưu trong GitHub Secret:
-
-Linux/macOS/Termux:
-```bash
-base64 -w 0 gps-lio-release.jks
-```
-
-Windows PowerShell:
-```powershell
-[Convert]::ToBase64String([IO.File]::ReadAllBytes("gps-lio-release.jks"))
-```
-
-Sao chép chuỗi Base64 và vào GitHub > GPS-LIO > Settings > Secrets and variables > Actions > New repository secret. Tạo đúng bốn secret:
+Trong GitHub > GPS-LIO > Settings > Secrets and variables > Actions, workflow GPS-LIO đã được chỉnh để đọc đúng bốn Secrets chung:
 
 | Tên Secret | Giá trị |
 |---|---|
-| `GPS_LIO_KEYSTORE_BASE64` | Chuỗi Base64 của tệp keystore |
-| `GPS_LIO_KEYSTORE_PASSWORD` | Mật khẩu kho khóa |
-| `GPS_LIO_KEY_ALIAS` | Alias, mặc định `gps-lio` |
-| `GPS_LIO_KEY_PASSWORD` | Mật khẩu của khóa |
+| `AILIO_KEYSTORE_BASE64` | Chuỗi Base64 của file `ailio-shared-release.jks` |
+| `AILIO_KEYSTORE_PASSWORD` | Mật khẩu kho khóa |
+| `AILIO_KEY_ALIAS` | `ailio_shared` |
+| `AILIO_KEY_PASSWORD` | Mật khẩu của khóa |
 
-Workflow `GPS-LIO Release APK` sẽ giải mã keystore trong máy chạy tạm của GitHub Actions, ký APK rồi tải lên Artifact. Keystore không được đưa vào repository. Workflow này chỉ được chạy thủ công và không tự tạo APK.
+Bốn Secrets này phải tồn tại trong repository GPS-LIO. GitHub Secrets không tự chia sẻ giữa các repository.
 
-Không tạo các Secret trên cho đến khi bạn đã tạo và sao lưu keystore. Không gửi khóa hoặc mật khẩu cho tôi.
+Workflow `GPS-LIO Release APK` chỉ chạy thủ công. Nó giải mã keystore trong runner tạm, xác minh alias, ký APK release rồi tải APK lên Artifact. Không chạy workflow này cho đến khi có lệnh chính xác `BUILD APK`.
 
+Lưu ý: thay khóa ký so với bản APK đã phát hành trước đó có thể khiến Android không cho cập nhật đè. SHA-1 của khóa chung AILIO phải được đăng ký trong Android OAuth Client của GPS-LIO.
 ## Giới hạn
 
 - Không dùng Firebase/FCM. Thông báo được kiểm tra theo lịch đồng bộ; khi Android force-stop ứng dụng, ứng dụng không thể được máy chủ đánh thức và sẽ đồng bộ sự kiện khi mở lại.
