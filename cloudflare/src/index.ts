@@ -1099,7 +1099,9 @@ async function handleShares(
     );
 
     const room = env.LIVE_ROOMS.get(env.LIVE_ROOMS.idFromName(share.device_id));
-    await room.fetch("https://live.internal/close", { method: "POST" });
+    const closeUrl = new URL("https://live.internal/close");
+    closeUrl.searchParams.set("userId", share.recipient_user_id);
+    await room.fetch(closeUrl.toString(), { method: "POST" });
     return response(request, env, { id: shareId, status: "revoked" });
   }
 
@@ -1194,7 +1196,9 @@ async function routeWebSocket(
   }
 
   const room = env.LIVE_ROOMS.get(env.LIVE_ROOMS.idFromName(deviceId));
-  return room.fetch(request);
+  const connectUrl = new URL("https://live.internal/connect");
+  connectUrl.searchParams.set("userId", user.id);
+  return room.fetch(new Request(connectUrl.toString(), request));
 }
 
 export class LiveRoom extends DurableObject<Env> {
@@ -1214,7 +1218,9 @@ export class LiveRoom extends DurableObject<Env> {
     }
 
     if (url.pathname === "/close" && request.method === "POST") {
-      for (const socket of this.ctx.getWebSockets()) {
+      const userId = url.searchParams.get("userId");
+      if (!userId) return new Response("Missing userId", { status: 400 });
+      for (const socket of this.ctx.getWebSockets(userId)) {
         try {
           socket.close(1000, "Quyền chia sẻ đã bị thu hồi");
         } catch {
@@ -1224,14 +1230,22 @@ export class LiveRoom extends DurableObject<Env> {
       return new Response("closed");
     }
 
-    if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+    if (
+      url.pathname !== "/connect" ||
+      request.headers.get("Upgrade")?.toLowerCase() !== "websocket"
+    ) {
       return new Response("WebSocket upgrade required", { status: 426 });
+    }
+
+    const userId = url.searchParams.get("userId");
+    if (!userId || userId.length > 128) {
+      return new Response("Missing user identity", { status: 400 });
     }
 
     const pair = new WebSocketPair();
     const client = pair[0];
     const server = pair[1];
-    this.ctx.acceptWebSocket(server);
+    this.ctx.acceptWebSocket(server, [userId]);
 
     return new Response(null, {
       status: 101,
@@ -1240,7 +1254,11 @@ export class LiveRoom extends DurableObject<Env> {
   }
 
   async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): Promise<void> {
-    if (message === "ping") socket.send("pong");
+    if (message === "ping") {
+      socket.send("pong");
+      return;
+    }
+    socket.close(1008, "Kênh vị trí chỉ nhận dữ liệu từ máy chủ");
   }
 
   async webSocketClose(
