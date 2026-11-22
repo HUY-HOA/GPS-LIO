@@ -92,15 +92,44 @@ Sau khi hoàn thành bước 2, 4, 5, 6:
 7. Deploy Worker lại nếu Dashboard yêu cầu để phiên bản mới nhận Secret.
 8. Sao chép URL .workers.dev và điền vào api_base_url trong strings.xml.
 
-## 8. Ký APK (làm sau)
+## 8. Tạo khóa ký APK riêng (làm trước lần phát hành đầu tiên)
 
-GPS-LIO dùng keystore riêng. Khi chuẩn bị phát hành, tạo khóa mới và lưu an toàn, sau đó cấu hình bốn GitHub Secrets:
-- GPS_LIO_KEYSTORE_BASE64
-- GPS_LIO_KEYSTORE_PASSWORD
-- GPS_LIO_KEY_ALIAS
-- GPS_LIO_KEY_PASSWORD
+Khóa này dùng để ký mọi bản GPS-LIO release. Nếu mất khóa, bạn có thể không cập nhật được bản APK đã phát hành bằng cùng package ID. Hãy giữ một bản sao lưu ngoại tuyến an toàn.
 
-Không tải keystore lên repository hoặc gửi khóa/mật khẩu trong chat. Workflow ký release sẽ được hoàn thiện trước khi phát hành APK.
+Trên máy tính có JDK hoặc trong Termux đã cài OpenJDK, chạy:
+
+```bash
+keytool -genkeypair -v -keystore gps-lio-release.jks -alias gps-lio -keyalg RSA -keysize 4096 -validity 10000 -storetype JKS
+```
+
+- Tự đặt mật khẩu kho khóa và mật khẩu khóa; không dùng chung mật khẩu với Gmail.
+- Ghi nhớ Alias là `gps-lio` (hoặc thay GitHub Secret tương ứng nếu bạn chọn alias khác).
+- Không tải tệp `gps-lio-release.jks` lên GitHub và không gửi tệp này trong cuộc trò chuyện.
+
+Chuyển keystore sang Base64 để lưu trong GitHub Secret:
+
+Linux/macOS/Termux:
+```bash
+base64 -w 0 gps-lio-release.jks
+```
+
+Windows PowerShell:
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("gps-lio-release.jks"))
+```
+
+Sao chép chuỗi Base64 và vào GitHub > GPS-LIO > Settings > Secrets and variables > Actions > New repository secret. Tạo đúng bốn secret:
+
+| Tên Secret | Giá trị |
+|---|---|
+| `GPS_LIO_KEYSTORE_BASE64` | Chuỗi Base64 của tệp keystore |
+| `GPS_LIO_KEYSTORE_PASSWORD` | Mật khẩu kho khóa |
+| `GPS_LIO_KEY_ALIAS` | Alias, mặc định `gps-lio` |
+| `GPS_LIO_KEY_PASSWORD` | Mật khẩu của khóa |
+
+Workflow `GPS-LIO Release APK` sẽ giải mã keystore trong máy chạy tạm của GitHub Actions, ký APK rồi tải lên Artifact. Keystore không được đưa vào repository. Workflow này chỉ được chạy thủ công và không tự tạo APK.
+
+Không tạo các Secret trên cho đến khi bạn đã tạo và sao lưu keystore. Không gửi khóa hoặc mật khẩu cho tôi.
 
 ## Giới hạn
 
@@ -110,6 +139,6 @@ Không tải keystore lên repository hoặc gửi khóa/mật khẩu trong chat
 - Android có thể trì hoãn GPS và tác vụ nền do tiết kiệm pin hoặc tùy biến của nhà sản xuất.
 - Nhóm chỉ gom thành viên/thiết bị; vào nhóm không tự động cấp quyền xem vị trí. Chủ thiết bị vẫn phải chia sẻ và người nhận phải chấp nhận.
 
-Thứ tự thực hiện: hoàn thành Bước 1-6 trước. Sau đó chạy workflow deploy lần đầu theo Bước 8; khi Worker đã xuất hiện, làm Bước 7 để thêm SESSION_SECRET. Tiếp theo lấy URL Worker cập nhật vào strings.xml và deploy lại nếu cần. Bạn không cần gửi API Token, Account ID, SESSION_SECRET hay khóa ký trong cuộc trò chuyện.
+Thứ tự thực hiện: hoàn thành Bước 1-6 trước. Sau đó chạy workflow deploy theo Bước 7. Khi Worker đã xuất hiện, thêm SESSION_SECRET ở Bước 7 và deploy lại nếu Dashboard yêu cầu. Tiếp theo lấy URL Worker cập nhật vào strings.xml. Bạn không cần gửi API Token, Account ID, SESSION_SECRET hay khóa ký trong cuộc trò chuyện.
 
 Chưa build APK cho đến khi bạn gửi đúng lệnh BUILD APK.

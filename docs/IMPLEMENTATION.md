@@ -32,7 +32,7 @@
 6. Quản trị hiện xem danh sách tài khoản/thiết bị; chưa có chức năng khóa/xóa người dùng.
 7. Nhóm chỉ gom thành viên/thiết bị; không tự cấp quyền xem vị trí.
 8. Chưa hoàn thành xuất dữ liệu, sao lưu/khôi phục, lưu trữ R2 và cảnh báo hạn mức; lưu lịch sử lâu dài không có nghĩa dung lượng miễn phí vô hạn.
-9. Chưa tạo keystore riêng và workflow ký APK release.
+9. Workflow ký APK release đã được tạo; còn chờ bạn tạo keystore riêng và thêm bốn GitHub Secrets.
 10. Chưa test thiết bị Android thực; cần kiểm tra quyền vị trí nền, thông báo và tối ưu pin từng hãng.
 
 ## Kiến trúc Cloudflare

@@ -1,3 +1,20 @@
+
+val gpsLioSigningPath = System.getenv("GPS_LIO_KEYSTORE_PATH")
+val gpsLioStorePassword = System.getenv("GPS_LIO_KEYSTORE_PASSWORD")
+val gpsLioKeyAlias = System.getenv("GPS_LIO_KEY_ALIAS")
+val gpsLioKeyPassword = System.getenv("GPS_LIO_KEY_PASSWORD")
+
+val gpsLioSigningConfigured = !gpsLioSigningPath.isNullOrBlank()
+if (gpsLioSigningConfigured) {
+    require(
+        !gpsLioStorePassword.isNullOrBlank() &&
+            !gpsLioKeyAlias.isNullOrBlank() &&
+            !gpsLioKeyPassword.isNullOrBlank()
+    ) {
+        "GPS-LIO release signing secrets are incomplete"
+    }
+}
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -22,6 +39,26 @@ android {
 
     buildFeatures {
         compose = true
+    }
+
+    signingConfigs {
+        create("gpsLioRelease") {
+            if (gpsLioSigningConfigured) {
+                storeFile = file(gpsLioSigningPath!!)
+                storePassword = gpsLioStorePassword
+                keyAlias = gpsLioKeyAlias
+                keyPassword = gpsLioKeyPassword
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = false
+            if (gpsLioSigningConfigured) {
+                signingConfig = signingConfigs.getByName("gpsLioRelease")
+            }
+        }
     }
 
     packaging {
