@@ -1,6 +1,11 @@
 name: GPS-LIO Cloudflare deploy
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "cloudflare/**"
+      - ".github/workflows/cloudflare-deploy.yml"
   workflow_dispatch:
 
 permissions:
