@@ -22,10 +22,10 @@
 
 ## Kiến trúc dự kiến
 
-- Android: Kotlin, Jetpack Compose, MapLibre, Room cho hàng đợi ngoại tuyến, foreground location service.
+- Android: Kotlin, Jetpack Compose, MapLibre, SQLite cục bộ cho hàng đợi ngoại tuyến, foreground location service.
 - API: Cloudflare Workers.
 - Dữ liệu chính: Cloudflare D1.
-- Kết nối vị trí trực tiếp: Durable Objects/WebSocket.
+- Cập nhật vị trí thiết bị được phép: API tổng hợp, làm mới khoảng 30 giây; Durable Objects/WebSocket đã có ở backend nhưng ứng dụng Android chưa nối WebSocket trực tiếp.
 - Lưu trữ tệp/xuất lịch sử: R2 khi cần.
 - CI: GitHub Actions. Không build APK cho đến khi có lệnh chính xác `BUILD APK`.
 
@@ -38,4 +38,6 @@
 
 ## Trạng thái
 
-Đây là bộ khung triển khai ban đầu. Cần cấu hình OAuth Google, tạo tài khoản/tài nguyên Cloudflare riêng, cấu hình GitHub Secrets và kiểm thử thực tế trước khi phát hành. Dịch vụ bản đồ công cộng không có cam kết SLA hoặc dung lượng vô hạn.
+Đã có mã nguồn nền Android, API Cloudflare, migration D1 và các màn hình chính. Cloudflare CI đã kiểm tra TypeScript và dry-run thành công; Android đang được kiểm tra biên dịch Kotlin riêng (không tạo APK). Worker chưa deploy, OAuth chưa cấu hình, chưa kiểm thử trên điện thoại thật và chưa phát hành APK. Dịch vụ bản đồ công cộng không có cam kết SLA hoặc dung lượng vô hạn.
+
+Hướng dẫn cấu hình bằng tiếng Việt: [docs/HUONG_DAN_CAU_HINH_VI.md](docs/HUONG_DAN_CAU_HINH_VI.md).

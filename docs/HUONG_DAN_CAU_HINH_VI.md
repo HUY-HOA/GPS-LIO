@@ -110,4 +110,6 @@ Không tải keystore lên repository hoặc gửi khóa/mật khẩu trong chat
 - Android có thể trì hoãn GPS và tác vụ nền do tiết kiệm pin hoặc tùy biến của nhà sản xuất.
 - Nhóm chỉ gom thành viên/thiết bị; vào nhóm không tự động cấp quyền xem vị trí. Chủ thiết bị vẫn phải chia sẻ và người nhận phải chấp nhận.
 
-Trước mắt bạn chỉ cần hoàn thành các bước 1-7. Chưa build APK cho đến khi bạn gửi đúng lệnh BUILD APK.
+Thứ tự thực hiện: hoàn thành Bước 1-6 trước. Sau đó chạy workflow deploy lần đầu theo Bước 8; khi Worker đã xuất hiện, làm Bước 7 để thêm SESSION_SECRET. Tiếp theo lấy URL Worker cập nhật vào strings.xml và deploy lại nếu cần. Bạn không cần gửi API Token, Account ID, SESSION_SECRET hay khóa ký trong cuộc trò chuyện.
+
+Chưa build APK cho đến khi bạn gửi đúng lệnh BUILD APK.
