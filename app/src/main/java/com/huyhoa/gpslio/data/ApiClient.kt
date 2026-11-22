@@ -24,7 +24,8 @@ object ApiClient {
                 result.getString("token"),
                 result.getJSONObject("user")
             )
-            registerCurrentDevice(context)
+            runCatching { registerCurrentDevice(context) }
+            runCatching { geofences(context) }
             SyncScheduler.enqueue(context)
             result.getJSONObject("user")
         }
@@ -88,10 +89,43 @@ object ApiClient {
             ).optJSONArray("locations") ?: JSONArray()
         }
 
+    suspend fun liveLocation(context: Context, deviceId: String): JSONObject =
+        withContext(Dispatchers.IO) {
+            request(
+                context,
+                "/devices/" + encodePath(deviceId) + "/live",
+                "GET"
+            ).optJSONObject("location") ?: JSONObject()
+        }
+
     suspend fun geofences(context: Context): JSONArray = withContext(Dispatchers.IO) {
         val result = request(context, "/geofences", "GET").optJSONArray("geofences") ?: JSONArray()
         GeofenceMonitor.cache(context, result)
         result
+    }
+
+    suspend fun pollNotifications(context: Context) = withContext(Dispatchers.IO) {
+        val result = request(context, "/notifications", "GET")
+            .optJSONArray("notifications") ?: JSONArray()
+
+        for (index in 0 until result.length()) {
+            val item = result.optJSONObject(index) ?: continue
+            val id = item.optString("id")
+            EventNotificationHelper.show(
+                context,
+                id,
+                item.optString("title", "GPS-LIO"),
+                item.optString("body")
+            )
+            if (id.isNotBlank()) {
+                request(
+                    context,
+                    "/notifications/" + encodePath(id) + "/read",
+                    "POST",
+                    body = JSONObject()
+                )
+            }
+        }
     }
 
     suspend fun createGeofence(

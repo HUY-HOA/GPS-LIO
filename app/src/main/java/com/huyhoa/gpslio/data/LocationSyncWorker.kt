@@ -16,6 +16,9 @@ class LocationSyncWorker(
 
         return try {
             ApiClient.syncPending(applicationContext)
+            kotlinx.coroutines.runBlocking {
+                ApiClient.pollNotifications(applicationContext)
+            }
             Result.success()
         } catch (_: Exception) {
             Result.retry()
