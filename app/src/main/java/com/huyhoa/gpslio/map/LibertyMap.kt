@@ -33,6 +33,7 @@ fun LibertyMap(
     darkMode: Boolean,
     lastFix: LocationFix?,
     remotePoints: List<RemoteMapPoint>,
+    recenterRequest: Int,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -61,6 +62,18 @@ fun LibertyMap(
 
     LaunchedEffect(darkMode, mapInstance) {
         mapInstance?.setStyle(styleUrl(darkMode))
+    }
+
+    LaunchedEffect(recenterRequest, lastFix, mapInstance) {
+        if (recenterRequest == 0) return@LaunchedEffect
+        val fix = lastFix ?: return@LaunchedEffect
+        val map = mapInstance ?: return@LaunchedEffect
+        map.animateCamera(
+            CameraUpdateFactory.newLatLngZoom(
+                LatLng(fix.latitude, fix.longitude),
+                16.0
+            )
+        )
     }
 
     LaunchedEffect(lastFix, mapInstance) {
