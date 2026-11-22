@@ -19,7 +19,7 @@
 - Ngôn ngữ: tiếng Việt
 - Thông báo: chọn phương án không dùng FCM/Firebase. Chỉ có thể báo khi ứng dụng hoặc dịch vụ nền còn hoạt động và kết nối; nếu Android buộc dừng/force-stop ứng dụng thì máy chủ không thể đánh thức ứng dụng để gửi thông báo, sự kiện sẽ được đồng bộ khi mở lại
 - Geofence: bật, bán kính mặc định 200 m và cho phép chỉnh sửa
-- Ký APK: khóa riêng của GPS-LIO, lưu bí mật trong GitHub Secrets
+- Ký APK: dùng chung keystore AILIO với AUTU-LIO và COC-LIO; bốn giá trị bí mật lưu trong GitHub Secrets của từng repository
 
 Giao diện, hướng dẫn quyền, lỗi, trạng thái theo dõi và thông báo do GPS-LIO tạo ra luôn dùng tiếng Việt, không phụ thuộc ngôn ngữ hệ thống. Xem [quy tắc ngôn ngữ mặc định](docs/NGON_NGU_MAC_DINH_VI.md).
 
@@ -41,6 +41,6 @@ Giao diện, hướng dẫn quyền, lỗi, trạng thái theo dõi và thông b
 
 ## Trạng thái
 
-Đã có mã nguồn nền Android, API Cloudflare, migration D1 và các màn hình chính. Hàng đợi GPS cục bộ được mã hóa bằng Android Keystore; chủ thiết bị có thể xóa toàn bộ lịch sử từ màn hình Lịch sử; cảnh báo Geofence được chống hiển thị trùng giữa xử lý cục bộ và đồng bộ máy chủ. Cloudflare CI đã kiểm tra TypeScript và Wrangler dry-run thành công; Android Kotlin đã qua compile-only trên GitHub Actions tại các commit trước. Bản sửa xóa lịch sử đã qua compile-only CI tại commit `223dfda3b0ee617568cf769bc8595f4588acaef5`. Worker và 3 D1 migrations đã triển khai thành công; cần thêm SESSION_SECRET và Google Web Client ID để đăng nhập, chưa kiểm thử end-to-end trên điện thoại thật và chưa phát hành APK. Dịch vụ bản đồ công cộng không có cam kết SLA hoặc dung lượng vô hạn.
+Đã có mã nguồn nền Android, API Cloudflare, migration D1 và các màn hình chính. Hàng đợi GPS cục bộ được mã hóa bằng Android Keystore; chủ thiết bị có thể xóa toàn bộ lịch sử từ màn hình Lịch sử; cảnh báo Geofence được chống hiển thị trùng giữa xử lý cục bộ và đồng bộ máy chủ. Cloudflare CI đã kiểm tra TypeScript và Wrangler dry-run thành công; Android Kotlin đã qua compile-only trên GitHub Actions tại các commit trước. Bản sửa xóa lịch sử đã qua compile-only CI tại commit `223dfda3b0ee617568cf769bc8595f4588acaef5`. Worker, SESSION_SECRET và 3 D1 migrations đã triển khai; Google Web Client ID đã cấu hình ở Worker và Android; Android OAuth Client đã được người dùng tạo. Health endpoint đã qua smoke test và Kotlin compile-only thành công. Chưa kiểm thử đăng nhập thực tế trên điện thoại và chưa phát hành APK. Dịch vụ bản đồ công cộng không có cam kết SLA hoặc dung lượng vô hạn.
 
 Hướng dẫn cấu hình bằng tiếng Việt: [docs/HUONG_DAN_CAU_HINH_VI.md](docs/HUONG_DAN_CAU_HINH_VI.md).
