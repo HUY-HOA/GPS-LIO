@@ -15,7 +15,7 @@ Không có Firebase Cloud Messaging hoặc dịch vụ push tương đương. An
 
 ## Trạng thái
 
-Mã nguồn API nền tảng đã được thêm; Cloudflare TypeScript và Wrangler dry-run đã qua CI trên các commit gần nhất có thay đổi backend. D1 `gps-lio-db` đã được tạo trong đúng account GPS-LIO (APAC). Worker chưa deploy và chưa được kiểm thử tích hợp. Còn cần Google OAuth Web Client ID thực tế và hai GitHub Secrets triển khai Cloudflare.
+Mã nguồn API nền tảng đã được thêm; Cloudflare TypeScript và Wrangler dry-run đã qua CI trên các commit gần nhất có thay đổi backend. D1 `gps-lio-db` đã được tạo trong đúng account GPS-LIO (APAC). Worker `https://gps-lio-api.gps-lio.workers.dev` đã được deploy thành công và cả 3 D1 migrations đã áp dụng. Cần thêm `SESSION_SECRET` và Google OAuth Web Client ID trước khi đăng nhập được. Còn cần Google OAuth Web Client ID thực tế và hai GitHub Secrets triển khai Cloudflare.
 
 ## Cài đặt sau khi tạo tài khoản Cloudflare
 
