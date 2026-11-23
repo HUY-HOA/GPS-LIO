@@ -304,9 +304,6 @@ fun GpsLioApp() {
                         adminDevices = ApiClient.adminDevices(context).toObjectList()
                     }
                 }
-                TAB_ACCOUNT_DATA -> {
-                    devices = ApiClient.devices(context).toObjectList()
-                }
             }
         } catch (error: Exception) {
             message = gpsVietnameseError(error, "Không tải được dữ liệu từ máy chủ")
@@ -451,9 +448,6 @@ fun GpsLioApp() {
                             }
                             IconButton(onClick = { selectedTab = TAB_ACCOUNT_DATA }) {
                                 Icon(Icons.Outlined.ErrorOutline, contentDescription = "Thông tin dữ liệu")
-                            }
-                            IconButton(onClick = { selectedTab = TAB_SETTINGS }) {
-                                Icon(Icons.Outlined.Settings, contentDescription = "Cài đặt")
                             }
                         }
 
@@ -767,9 +761,7 @@ fun GpsLioApp() {
                                     }
                                 )
                                 TAB_ACCOUNT_DATA -> AccountDataScreen(
-                                    user = loggedUser ?: JSONObject(),
-                                    devices = devices,
-                                    onOpenHistory = { selectedTab = TAB_HISTORY }
+                                    user = loggedUser ?: JSONObject()
                                 )
                             }
                         }
@@ -1091,13 +1083,8 @@ private fun SharesScreen(
 
 @Composable
 private fun AccountDataScreen(
-    user: JSONObject,
-    devices: List<JSONObject>,
-    onOpenHistory: () -> Unit
+    user: JSONObject
 ) {
-    val accountDevices = devices.filter {
-        it.optString("owner_user_id") == user.optString("id")
-    }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -1156,36 +1143,6 @@ private fun AccountDataScreen(
                     Text("Bảo vệ đăng nhập: máy chủ dùng IP kết nối làm khóa giới hạn tần suất đăng nhập; IP không được lưu thành trường hồ sơ tài khoản trong D1.", style = MaterialTheme.typography.bodySmall)
                     Text("Phiên đăng nhập: máy chủ lưu mã băm token, thời điểm tạo, lần hoạt động gần nhất và trạng thái thu hồi; token gốc không được lưu ở D1.", style = MaterialTheme.typography.bodySmall)
                     Text("Các dữ liệu này được dùng để đăng nhập, bảo vệ hệ thống, quản lý tài khoản/thiết bị và cung cấp các chức năng GPS-LIO.", style = MaterialTheme.typography.bodySmall)
-                    OutlinedButton(
-                        onClick = onOpenHistory,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Outlined.History, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text("Xem lịch sử vị trí")
-                    }
-                }
-            }
-        }
-        item {
-            Text("Thiết bị thuộc tài khoản: " + accountDevices.size, style = MaterialTheme.typography.titleMedium)
-        }
-        if (accountDevices.isEmpty()) {
-            item {
-                Text("Chưa có thiết bị nào được đăng ký.", style = MaterialTheme.typography.bodySmall)
-            }
-        }
-        items(accountDevices) { device ->
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(device.optString("name", "Thiết bị"), style = MaterialTheme.typography.titleSmall)
-                    Text("Mã thiết bị: " + device.optString("id"), style = MaterialTheme.typography.bodySmall)
-                    Text("Model: " + device.optString("device_model").ifBlank { "Không có thông tin" }, style = MaterialTheme.typography.bodySmall)
-                    Text("Đăng ký: " + gpsFormatTimestamp(device.optLong("created_at")), style = MaterialTheme.typography.bodySmall)
-                    Text("Kết nối gần nhất: " + gpsFormatTimestamp(device.optLong("last_seen_at")), style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
