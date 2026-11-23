@@ -21,11 +21,13 @@ class MainActivity : ComponentActivity() {
         setContent {
             GpsLioApp()
         }
-        window.decorView.postDelayed({ AppUpdateManager.check(this) }, 2_500L)
     }
 
     override fun onResume() {
         super.onResume()
         AppUpdateManager.resume(this)
+        window.decorView.postDelayed({
+            if (!isFinishing && !isDestroyed) AppUpdateManager.check(this, forceCheck = true)
+        }, 700L)
     }
 }
