@@ -48,3 +48,13 @@ jobs:
           set -euo pipefail
           curl --fail --silent --show-error --retry 8 --retry-delay 5 --retry-all-errors \
             https://gps-lio-api.gps-lio.workers.dev/health
+
+      - name: Verify Google sign-in challenge endpoint
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --retry 3 --retry-delay 2 \
+            -X POST \
+            -H "Content-Type: application/json" \
+            -d '{}' \
+            https://gps-lio-api.gps-lio.workers.dev/auth/challenge \
+            | python3 -c 'import json, sys; d=json.load(sys.stdin); assert isinstance(d.get("challengeId"), str) and d["challengeId"]; assert isinstance(d.get("nonce"), str) and len(d["nonce"]) >= 32; assert d.get("expiresInSeconds") == 300; print("Google sign-in challenge endpoint verified.")'
