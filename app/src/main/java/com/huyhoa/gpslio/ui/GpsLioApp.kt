@@ -508,7 +508,7 @@ fun GpsLioApp() {
                                         Text(pageTitle, style = MaterialTheme.typography.labelSmall)
                                     }
                                 }
-                                IconButton(onClick = { selectedTab = TAB_ACCOUNT_DATA }) {
+                                IconButton(onClick = { selectedTab = TAB_SETTINGS }) {
                                     Icon(Icons.Outlined.ErrorOutline, contentDescription = "Thông tin dữ liệu")
                                 }
                             }
@@ -537,7 +537,7 @@ fun GpsLioApp() {
                                     remotePoints = livePoints,
                                     status = status,
                                     screenMessage = message,
-                                    onOpenAccountData = { selectedTab = TAB_ACCOUNT_DATA },
+                                    onOpenAccountData = { selectedTab = TAB_SETTINGS },
                                     onStart = {
                                         val permissions = mutableListOf(
                                             Manifest.permission.ACCESS_FINE_LOCATION,
