@@ -84,7 +84,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -124,7 +123,6 @@ private const val TAB_ACCOUNT_DATA = 9
 
 private const val UI_PREFERENCES = "gps_lio_ui_preferences"
 private const val KEY_MAP_THEME = "map_theme"
-private const val MAP_THEME_SYSTEM = "system"
 private const val MAP_THEME_LIGHT = "light"
 private const val MAP_THEME_DARK = "dark"
 
@@ -138,13 +136,15 @@ fun GpsLioApp() {
         context.getSharedPreferences(UI_PREFERENCES, Context.MODE_PRIVATE)
     }
     var mapThemeMode by remember {
-        mutableStateOf(uiPreferences.getString(KEY_MAP_THEME, MAP_THEME_SYSTEM) ?: MAP_THEME_SYSTEM)
+        mutableStateOf(
+            if (uiPreferences.getString(KEY_MAP_THEME, MAP_THEME_LIGHT) == MAP_THEME_DARK) {
+                MAP_THEME_DARK
+            } else {
+                MAP_THEME_LIGHT
+            }
+        )
     }
-    val mapDarkMode = when (mapThemeMode) {
-        MAP_THEME_DARK -> true
-        MAP_THEME_LIGHT -> false
-        else -> isSystemInDarkTheme()
-    }
+    val mapDarkMode = mapThemeMode == MAP_THEME_DARK
     var selectedTab by remember { mutableStateOf(TAB_MAP) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
@@ -199,17 +199,30 @@ fun GpsLioApp() {
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { results ->
-        val granted = results[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
-            results[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        val fineGranted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val coarseGranted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
         val notificationsGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-            results[Manifest.permission.POST_NOTIFICATIONS] == true
+            results[Manifest.permission.POST_NOTIFICATIONS] == true ||
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+
         if (!notificationsGranted) {
             message = "Cần cho phép thông báo để hiển thị trạng thái theo dõi minh bạch. Hãy bật quyền thông báo trong Cài đặt."
-        } else if (granted) {
+        } else if (fineGranted) {
             LocationTrackingService.start(context)
-            message = "Đã bật theo dõi. Thông báo trạng thái sẽ hiển thị khi dịch vụ chạy nền."
+            message = "Đã bật theo dõi vị trí chính xác. Thông báo trạng thái sẽ hiển thị khi dịch vụ chạy nền."
+        } else if (coarseGranted) {
+            message = "Bạn đang chỉ cho phép vị trí gần đúng. Hãy bật “Sử dụng vị trí chính xác” trong quyền GPS-LIO rồi thử lại."
         } else {
-            message = "Bạn chưa cấp quyền vị trí. GPS-LIO chưa bắt đầu theo dõi."
+            message = "Bạn chưa cấp quyền vị trí chính xác. GPS-LIO chưa bắt đầu theo dõi."
         }
     }
 
@@ -1261,11 +1274,6 @@ private fun SettingsScreen(
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         FilterChip(
-                            selected = mapThemeMode == MAP_THEME_SYSTEM,
-                            onClick = { onMapThemeChange(MAP_THEME_SYSTEM) },
-                            label = { Text("Hệ thống") }
-                        )
-                        FilterChip(
                             selected = mapThemeMode == MAP_THEME_LIGHT,
                             onClick = { onMapThemeChange(MAP_THEME_LIGHT) },
                             label = { Text("Sáng") }
@@ -1277,10 +1285,10 @@ private fun SettingsScreen(
                         )
                     }
                     Text(
-                        when (mapThemeMode) {
-                            MAP_THEME_LIGHT -> "Đang dùng bản đồ sáng."
-                            MAP_THEME_DARK -> "Đang dùng bản đồ tối."
-                            else -> "Bản đồ tự đổi theo giao diện điện thoại."
+                        if (mapThemeMode == MAP_THEME_DARK) {
+                            "Đang dùng bản đồ tối."
+                        } else {
+                            "Đang dùng bản đồ sáng."
                         },
                         style = MaterialTheme.typography.labelSmall
                     )

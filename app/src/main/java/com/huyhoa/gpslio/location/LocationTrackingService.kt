@@ -72,8 +72,14 @@ class LocationTrackingService : Service(), LocationListener {
             Manifest.permission.ACCESS_COARSE_LOCATION
         ) == PackageManager.PERMISSION_GRANTED
 
-        if (!fineGranted && !coarseGranted) {
-            TrackingState.setStatus("Chưa được cấp quyền vị trí")
+        if (!fineGranted) {
+            TrackingState.setStatus(
+                if (coarseGranted) {
+                    "Cần bật quyền Sử dụng vị trí chính xác để theo dõi"
+                } else {
+                    "Chưa được cấp quyền vị trí chính xác"
+                }
+            )
             stopSelf()
             return
         }
