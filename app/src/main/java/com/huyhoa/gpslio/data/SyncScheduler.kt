@@ -32,6 +32,10 @@ object SyncScheduler {
         )
     }
 
+    fun cancelPeriodic(context: Context) {
+        WorkManager.getInstance(context).cancelUniqueWork(PERIODIC_NAME)
+    }
+
     fun enqueue(context: Context) {
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(NetworkType.CONNECTED)

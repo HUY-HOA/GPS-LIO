@@ -729,6 +729,7 @@ fun GpsLioApp() {
                                         val queued = token.isNullOrBlank() ||
                                             SessionStore.queuePendingLogout(context, token)
                                         LocationTrackingService.stop(context)
+                                        SyncScheduler.cancelPeriodic(context)
                                         SessionStore.clear(context)
                                         loggedUser = null
                                         selectedTab = TAB_MAP
@@ -946,6 +947,10 @@ private fun DevicesScreen(
                             Text(device.optString("name"), style = MaterialTheme.typography.titleMedium)
                         }
                         Text("Mã thiết bị: " + device.optString("id"), style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            "Tài khoản sở hữu: " + device.optString("owner_email").ifBlank { "Tài khoản của bạn" },
+                            style = MaterialTheme.typography.bodySmall
+                        )
                         Text(
                             "Model: " + device.optString("device_model").ifBlank { "Android" },
                             style = MaterialTheme.typography.bodySmall
