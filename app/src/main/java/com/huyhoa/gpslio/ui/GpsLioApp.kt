@@ -1,5 +1,7 @@
 package com.huyhoa.gpslio.ui
 
+import androidx.compose.ui.unit.sp
+
 import com.huyhoa.gpslio.AppUpdateManager
 
 import android.Manifest
@@ -815,6 +817,14 @@ private fun LoginScreen(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        Text(
+            "GPS-LIO",
+            style = MaterialTheme.typography.headlineLarge.copy(
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Black,
+                letterSpacing = 2.sp
+            ),
+            color = Color(0xFF4FC3F7)
+        )
         Spacer(Modifier.height(20.dp))
         GoogleSignInButton(
             onClick = onLogin,
