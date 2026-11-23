@@ -1745,6 +1745,7 @@ private fun historyMotionLabel(state: String): String = when (state) {
     else -> "Chưa có dữ liệu chuyển động"
 }
 
+@Composable
 private fun historyMotionColor(state: String): Color = when (state) {
     "STOPPED" -> Color(0xFF90A4AE)
     "SUDDEN_STOP" -> Color(0xFFEF4444)
@@ -1911,9 +1912,7 @@ private fun HistoryScreen(
     }
     val totalDistance = remember(routePoints) { historyDistanceMeters(routePoints) }
     val maximumSpeed = routePoints.maxOfOrNull { it.speedMetersPerSecond ?: 0.0 } ?: 0.0
-    val movingEvents = routePoints.count {
-        it.motionState == "ACCELERATING" || it.motionState == "SUDDEN_STOP"
-    }
+    val movingEvents = routePoints.count { !it.eventLabel.isNullOrBlank() }
     val firstTime = routePoints.firstOrNull()?.capturedAtMillis ?: 0L
     val lastTime = routePoints.lastOrNull()?.capturedAtMillis ?: 0L
 
