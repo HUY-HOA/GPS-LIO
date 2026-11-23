@@ -1,5 +1,7 @@
 package com.huyhoa.gpslio.ui
 
+import com.huyhoa.gpslio.AppUpdateManager
+
 import android.Manifest
 import android.content.Context
 import android.content.Intent
