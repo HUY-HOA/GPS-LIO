@@ -22,6 +22,7 @@ import java.util.concurrent.ConcurrentHashMap
 /** Checks this app's independent Cloudflare updater and uses Android's normal installer. */
 object AppUpdateManager {
     private const val UPDATE_URL = "https://gps-lio-updates.gps-lio.workers.dev/v1/latest"
+    private const val DOWNLOAD_HOST = "gps-lio-updates.gps-lio.workers.dev"
     private const val PREFS = "app_update_manager"
     private const val KEY_LAST_CHECK = "last_check_ms"
     private const val KEY_DOWNLOAD_ID = "download_id"
@@ -60,7 +61,7 @@ object AppUpdateManager {
             val downloadUrl = manifest.optString("downloadUrl").trim()
             if (version.isBlank() || !isNewerVersion(currentVersion(context), version)) return@Thread
             val uri = runCatching { Uri.parse(downloadUrl) }.getOrNull() ?: return@Thread
-            if (uri.scheme != "https" || uri.host != "github.com") return@Thread
+            if (uri.scheme != "https" || uri.host != DOWNLOAD_HOST || !uri.path.startsWith("/v1/download/")) return@Thread
             val notes = manifest.optString("releaseNotes").trim().take(900)
             val sha = manifest.optString("sha256").takeIf { it.matches(Regex("(?i)^[a-f0-9]{64}$")) }
             val mandatory = manifest.optBoolean("mandatory", false)
