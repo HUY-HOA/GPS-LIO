@@ -262,6 +262,9 @@ fun GpsLioApp() {
                                     }
 
                                     currentPoints.forEach { point ->
+                                        if (liveSockets[point.deviceId]?.isClosed == true) {
+                                            liveSockets.remove(point.deviceId)?.close()
+                                        }
                                         if (liveSockets.containsKey(point.deviceId)) return@forEach
                                         val socket = LiveLocationSocket(
                                             context = context.applicationContext,
