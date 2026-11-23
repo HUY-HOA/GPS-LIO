@@ -85,6 +85,9 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.huyhoa.gpslio.auth.GoogleSignInHelper
 import com.huyhoa.gpslio.data.ApiClient
 import com.huyhoa.gpslio.data.DeviceStore
@@ -125,6 +128,7 @@ private const val MAP_THEME_DARK = "dark"
 @Composable
 fun GpsLioApp() {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     var loggedUser by remember { mutableStateOf(SessionStore.user(context)) }
     val uiPreferences = remember(context) {
@@ -211,28 +215,30 @@ fun GpsLioApp() {
         try {
             when (selectedTab) {
                 TAB_MAP -> {
-                    while (true) {
-                        try {
-                            val list = ApiClient.liveLocations(context).toObjectList()
-                            livePoints = list.mapNotNull { item ->
-                                val deviceId = item.optString("device_id")
-                                if (deviceId.isBlank() || deviceId == DeviceStore.id(context)) {
-                                    null
-                                } else {
-                                    RemoteMapPoint(
-                                        deviceId = deviceId,
-                                        name = item.optString("device_name", "Thiết bị"),
-                                        latitude = item.optDouble("latitude"),
-                                        longitude = item.optDouble("longitude"),
-                                        accuracyMeters = item.optDouble("accuracy_meters", -1.0),
-                                        capturedAt = item.optLong("captured_at")
-                                    )
+                    lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                        while (true) {
+                            try {
+                                val list = ApiClient.liveLocations(context).toObjectList()
+                                livePoints = list.mapNotNull { item ->
+                                    val deviceId = item.optString("device_id")
+                                    if (deviceId.isBlank() || deviceId == DeviceStore.id(context)) {
+                                        null
+                                    } else {
+                                        RemoteMapPoint(
+                                            deviceId = deviceId,
+                                            name = item.optString("device_name", "Thiết bị"),
+                                            latitude = item.optDouble("latitude"),
+                                            longitude = item.optDouble("longitude"),
+                                            accuracyMeters = item.optDouble("accuracy_meters", -1.0),
+                                            capturedAt = item.optLong("captured_at")
+                                        )
+                                    }
                                 }
+                            } catch (error: Exception) {
+                                message = gpsVietnameseError(error, "Chưa tải được vị trí các thiết bị")
                             }
-                        } catch (error: Exception) {
-                            message = gpsVietnameseError(error, "Chưa tải được vị trí các thiết bị")
+                            delay(30_000)
                         }
-                        delay(30_000)
                     }
                 }
                 TAB_DEVICES -> {
@@ -719,11 +725,20 @@ fun GpsLioApp() {
                                         uiPreferences.edit().putString(KEY_MAP_THEME, selectedMode).apply()
                                     },
                                     onSignOut = {
+                                        val token = SessionStore.token(context)
+                                        val queued = token.isNullOrBlank() ||
+                                            SessionStore.queuePendingLogout(context, token)
                                         LocationTrackingService.stop(context)
                                         SessionStore.clear(context)
                                         loggedUser = null
                                         selectedTab = TAB_MAP
-                                        message = "Đã đăng xuất"
+                                        if (queued && !token.isNullOrBlank()) {
+                                            SyncScheduler.enqueueSessionRevocation(context)
+                                            message = "Đã đăng xuất. Máy chủ sẽ thu hồi phiên khi có mạng."
+                                        } else {
+                                            message = if (queued) "Đã đăng xuất" else
+                                                "Đã đăng xuất trên máy; chưa lưu được yêu cầu thu hồi phiên máy chủ."
+                                        }
                                     }
                                 )
                                 TAB_ACCOUNT_DATA -> AccountDataScreen(
