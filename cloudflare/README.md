@@ -6,6 +6,12 @@ Backend chạy trong Cloudflare account riêng của GPS-LIO. Không sử dụng
 
 Không có Firebase Cloud Messaging hoặc dịch vụ push tương đương. Android hiện lấy thông báo từ API `/notifications` qua WorkManager khi tác vụ đồng bộ chạy hoặc sau khi gửi GPS, rồi hiển thị thông báo cục bộ. Tác vụ nền có thể bị Android trì hoãn; khi ứng dụng bị force-stop, máy chủ không thể tự đánh thức ứng dụng. Các sự kiện bị lỡ sẽ được đồng bộ khi ứng dụng hoạt động trở lại.
 
+## Phân quyền quản trị theo Google ID
+
+- Worker dùng secret `ADMIN_GOOGLE_SUB` để xác định Google ID (`sub`) được cấp quyền ADMIN khi khởi tạo hoặc khôi phục quyền.
+- Hồ sơ người dùng trong D1 được tra cứu theo `google_sub`; vai trò ADMIN hiện có tiếp tục gắn với đúng Google ID đó.
+- Email chỉ là thông tin hồ sơ, không còn được dùng để cấp quyền quản trị. Không cần xóa hoặc tạo lại tài khoản, thiết bị, nhóm, lượt chia sẻ hay lịch sử vị trí.
+
 ## Thành phần
 
 - Workers: REST API, xác thực Google ID token, phân quyền và kiểm tra quyền chia sẻ.
