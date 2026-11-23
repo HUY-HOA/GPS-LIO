@@ -1384,6 +1384,7 @@ private fun SettingsScreen(
     onMapThemeChange: (String) -> Unit,
     onSignOut: () -> Unit
 ) {
+    val context = LocalContext.current
     var showSettingsMenu by remember { mutableStateOf(false) }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
