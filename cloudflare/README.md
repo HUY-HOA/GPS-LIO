@@ -13,6 +13,7 @@ Không có Firebase Cloud Messaging hoặc dịch vụ push tương đương. An
 - Cả ba ứng dụng thống nhất vai trò tài khoản trong D1/API là `OWNER` và `CUSTOMER`.
 - Migration `0005_owner_customer_roles.sql` chuyển `admin` thành `OWNER`, `user` thành `CUSTOMER`, giữ nguyên ID và toàn bộ tài khoản/dữ liệu liên quan, đồng thời khóa hệ thống chỉ có một `OWNER`.
 - Các đường dẫn API và màn hình có chữ `admin` vẫn giữ nguyên vì đó là tên khu vực quản trị, không phải giá trị vai trò. Không xóa tài khoản, thiết bị, nhóm, lượt chia sẻ hay lịch sử vị trí.
+- Phiên đăng nhập dùng bearer token ngẫu nhiên; Worker chỉ lưu SHA-256 hash trong bảng D1 `sessions`, thời hạn 7 ngày. Không cần `SESSION_SECRET` hoặc JWT ký bằng secret riêng.
 
 ## Thành phần
 
@@ -23,15 +24,15 @@ Không có Firebase Cloud Messaging hoặc dịch vụ push tương đương. An
 
 ## Trạng thái
 
-Mã nguồn API nền tảng đã được thêm; Cloudflare TypeScript và Wrangler dry-run đã qua CI trên các commit gần nhất có thay đổi backend. D1 `gps-lio-db` đã được tạo trong đúng account GPS-LIO (APAC). Worker `https://gps-lio-api.gps-lio.workers.dev` đã được deploy thành công và cả 3 D1 migrations đã áp dụng. Cần thêm `SESSION_SECRET` và Google OAuth Web Client ID trước khi đăng nhập được. Còn cần Google OAuth Web Client ID thực tế và hai GitHub Secrets triển khai Cloudflare.
+Mã nguồn API nền tảng đã được thêm; Cloudflare TypeScript và Wrangler dry-run đã qua CI trên các commit gần nhất có thay đổi backend. D1 `gps-lio-db` đã được tạo trong đúng account GPS-LIO (APAC). Worker `https://gps-lio-api.gps-lio.workers.dev` đã được deploy thành công; migrations `0001`–`0005` đã áp dụng. Migration `0006_sessions.sql` tạo bảng phiên đăng nhập D1. Google OAuth Web Client ID và các GitHub Secrets triển khai Cloudflare đã được cấu hình.
 
 ## Cài đặt sau khi tạo tài khoản Cloudflare
 
 1. Cài Node.js LTS và chạy npm install trong thư mục cloudflare.
 2. D1 database `gps-lio-db` đã được tạo. Không tạo thêm database khác.
 3. Tạo Google OAuth Web Client ID và thay biến `GOOGLE_CLIENT_ID` trong `wrangler.jsonc` तथा `default_web_client_id` trong `strings.xml`.
-4. Tạo secret phiên đăng nhập bằng lệnh: wrangler secret put SESSION_SECRET.
-5. Chạy wrangler d1 migrations apply gps-lio-db --remote.
+4. Không tạo `SESSION_SECRET`; phiên đăng nhập dùng token ngẫu nhiên và hash lưu trong D1.
+5. Chạy wrangler d1 migrations apply gps-lio-db --remote để áp dụng các migration còn thiếu.
 6. Chạy npm run typecheck, sau đó npm run deploy.
 
 Không commit file .dev.vars, API token, session secret, Google client secret hoặc private key.
