@@ -713,8 +713,11 @@ async function handleAdmin(
 
   if (url.pathname === "/admin/users" && request.method === "GET") {
     const result = await env.DB.prepare(
-      "SELECT id, email, display_name, picture_url, role, created_at, last_login_at " +
-      "FROM users ORDER BY created_at DESC LIMIT 500"
+      "SELECT u.id, u.email, u.display_name, u.picture_url, u.role, u.created_at, u.last_login_at, " +
+      "(SELECT COUNT(*) FROM sessions s WHERE s.user_id = u.id) AS sign_in_count, " +
+      "(SELECT COUNT(*) FROM sessions s WHERE s.user_id = u.id AND s.revoked_at IS NULL) AS active_session_count, " +
+      "(SELECT MAX(s.last_seen_at) FROM sessions s WHERE s.user_id = u.id) AS last_session_activity_at " +
+      "FROM users u ORDER BY u.created_at DESC LIMIT 500"
     ).all();
     return response(request, env, { users: result.results });
   }
@@ -895,7 +898,7 @@ function sanitizeDeviceTechnicalInfo(value: unknown): string {
   const text = (key: string, maxLength: number): string => {
     const raw = input[key];
     return typeof raw === "string"
-      ? raw.replace(/[\\u0000-\\u001f\\u007f]/g, "").trim().slice(0, maxLength)
+      ? raw.replace(/[\x00-\x1f\x7f]/g, "").trim().slice(0, maxLength)
       : "";
   };
   const integer = (key: string, maxValue: number): number | null => {
