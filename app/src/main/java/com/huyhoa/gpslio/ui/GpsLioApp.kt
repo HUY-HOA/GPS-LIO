@@ -297,8 +297,19 @@ fun GpsLioApp() {
                             busy = true
                             message = ""
                             try {
-                                val googleToken = GoogleSignInHelper.getIdToken(context)
-                                loggedUser = ApiClient.loginGoogle(context, googleToken)
+                                val challenge = ApiClient.createAuthChallenge(context)
+                                val challengeId = challenge.optString("challengeId")
+                                val nonce = challenge.optString("nonce")
+                                if (challengeId.isBlank() || nonce.isBlank()) {
+                                    throw IllegalStateException("Máy chủ không tạo được thử thách đăng nhập hợp lệ")
+                                }
+                                val googleToken = GoogleSignInHelper.getIdToken(context, nonce)
+                                loggedUser = ApiClient.loginGoogle(
+                                    context,
+                                    googleToken,
+                                    challengeId,
+                                    nonce
+                                )
                                 selectedTab = TAB_MAP
                                 message = "Đăng nhập thành công. Đang hoàn tất đăng ký thiết bị."
                             } catch (error: Exception) {
