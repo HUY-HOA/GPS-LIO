@@ -460,56 +460,21 @@ fun GpsLioApp() {
                             TAB_SETTINGS -> "Cài đặt"
                             else -> "Tiện ích"
                         }
-                        if (selectedTab == TAB_HISTORY) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(38.dp)
-                                    .padding(horizontal = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Outlined.History, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(7.dp))
-                                Text(pageTitle, style = MaterialTheme.typography.titleSmall)
-                                Spacer(Modifier.weight(1f))
-                                IconButton(onClick = { selectedTab = TAB_SETTINGS }) {
-                                    Icon(Icons.Outlined.Person, contentDescription = "Thông tin tài khoản")
-                                }
-                            }
-                        } else if (selectedTab != TAB_MAP) {
+                        if (selectedTab != TAB_MAP) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
+                                Text(
+                                    pageTitle,
                                     modifier = Modifier.weight(1f),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    GoogleAvatar(
-                                        photoUrl = loggedUser?.optString("picture_url").orEmpty(),
-                                        size = 42.dp
-                                    )
-                                    Spacer(Modifier.width(10.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            loggedUser?.optString("display_name").orEmpty()
-                                                .ifBlank { "Tài khoản GPS-LIO" },
-                                            style = MaterialTheme.typography.titleMedium,
-                                            maxLines = 1
-                                        )
-                                        Text(
-                                            loggedUser?.optString("email").orEmpty(),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            maxLines = 1
-                                        )
-                                        Text(pageTitle, style = MaterialTheme.typography.labelSmall)
-                                    }
-                                }
+                                    style = MaterialTheme.typography.titleMedium,
+                                    maxLines = 1
+                                )
                                 IconButton(onClick = { selectedTab = TAB_SETTINGS }) {
-                                    Icon(Icons.Outlined.ErrorOutline, contentDescription = "Thông tin dữ liệu")
+                                    Icon(Icons.Outlined.Settings, contentDescription = "Cài đặt")
                                 }
                             }
                         }
@@ -533,11 +498,10 @@ fun GpsLioApp() {
                                     mapDarkMode = mapDarkMode,
                                     tracking = tracking,
                                     lastFix = lastFix,
-                                    currentUserPictureUrl = loggedUser?.optString("picture_url").orEmpty(),
                                     remotePoints = livePoints,
                                     status = status,
                                     screenMessage = message,
-                                    onOpenAccountData = { selectedTab = TAB_SETTINGS },
+                                    onOpenSettings = { selectedTab = TAB_SETTINGS },
                                     onStart = {
                                         val permissions = mutableListOf(
                                             Manifest.permission.ACCESS_FINE_LOCATION,
@@ -1016,11 +980,10 @@ private fun MapScreen(
     mapDarkMode: Boolean,
     tracking: Boolean,
     lastFix: com.huyhoa.gpslio.location.LocationFix?,
-    currentUserPictureUrl: String,
     remotePoints: List<RemoteMapPoint>,
     status: String,
     screenMessage: String,
-    onOpenAccountData: () -> Unit,
+    onOpenSettings: () -> Unit,
     onStart: () -> Unit,
     onStop: () -> Unit
 ) {
@@ -1043,7 +1006,7 @@ private fun MapScreen(
             remotePoints = remotePoints,
             recenterRequest = recenterRequest,
             modifier = Modifier.fillMaxSize(),
-            currentUserPictureUrl = currentUserPictureUrl
+            currentUserPictureUrl = ""
         )
 
         Surface(
@@ -1102,17 +1065,13 @@ private fun MapScreen(
                         modifier = Modifier.size(17.dp)
                     )
                     Spacer(Modifier.width(3.dp))
-                    Box(
+                    Icon(
+                        Icons.Outlined.Settings,
+                        contentDescription = "Cài đặt",
                         modifier = Modifier
-                            .size(25.dp)
-                            .clickable { onOpenAccountData() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        GoogleAvatar(
-                            photoUrl = currentUserPictureUrl,
-                            size = 23.dp
-                        )
-                    }
+                            .size(20.dp)
+                            .clickable { onOpenSettings() }
+                    )
                 }
 
                 if (detailsExpanded) {
@@ -1441,26 +1400,7 @@ private fun SettingsScreen(
                             user.optString("email"),
                             style = MaterialTheme.typography.bodySmall
                         )
-                        Text(
-                            if (user.optString("role") == "OWNER") "Chủ sở hữu" else "Người dùng",
-                            style = MaterialTheme.typography.labelSmall
-                        )
                     }
-                }
-            }
-        }
-        item {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Text("Thông tin tài khoản Google", style = MaterialTheme.typography.titleMedium)
-                    Text("Mã tài khoản: " + user.optString("id"), style = MaterialTheme.typography.bodySmall)
-                    Text("Họ tên: " + user.optString("display_name"), style = MaterialTheme.typography.bodySmall)
-                    Text("Gmail: " + user.optString("email"), style = MaterialTheme.typography.bodySmall)
-                    Text("Tạo tài khoản: " + gpsFormatTimestamp(user.optLong("created_at")), style = MaterialTheme.typography.bodySmall)
-                    Text("Đăng nhập gần nhất: " + gpsFormatTimestamp(user.optLong("last_login_at")), style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
