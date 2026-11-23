@@ -4,11 +4,13 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
@@ -23,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AdminPanelSettings
@@ -32,7 +35,9 @@ import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.GpsFixed
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Logout
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.MoreHoriz
@@ -72,8 +77,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.huyhoa.gpslio.auth.GoogleSignInHelper
@@ -86,8 +94,11 @@ import com.huyhoa.gpslio.location.LocationTrackingService
 import com.huyhoa.gpslio.location.TrackingState
 import com.huyhoa.gpslio.map.LibertyMap
 import com.huyhoa.gpslio.map.RemoteMapPoint
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.net.URL
 import java.text.DateFormat
 import java.util.Date
 import org.json.JSONArray
@@ -102,6 +113,7 @@ private const val TAB_GROUPS = 5
 private const val TAB_ADMIN = 6
 private const val TAB_MORE = 7
 private const val TAB_SETTINGS = 8
+private const val TAB_ACCOUNT_DATA = 9
 
 private const val UI_PREFERENCES = "gps_lio_ui_preferences"
 private const val KEY_MAP_THEME = "map_theme"
@@ -269,6 +281,9 @@ fun GpsLioApp() {
                         adminDevices = ApiClient.adminDevices(context).toObjectList()
                     }
                 }
+                TAB_ACCOUNT_DATA -> {
+                    devices = ApiClient.devices(context).toObjectList()
+                }
             }
         } catch (error: Exception) {
             message = gpsVietnameseError(error, "Không tải được dữ liệu từ máy chủ")
@@ -336,7 +351,8 @@ fun GpsLioApp() {
                                 selectedTab == TAB_GEOFENCES ||
                                 selectedTab == TAB_GROUPS ||
                                 selectedTab == TAB_ADMIN ||
-                                selectedTab == TAB_SETTINGS
+                                selectedTab == TAB_SETTINGS ||
+                                selectedTab == TAB_ACCOUNT_DATA
                             ) TAB_MORE else selectedTab
                             tabs.forEach { item ->
                                 NavigationBarItem(
@@ -366,23 +382,44 @@ fun GpsLioApp() {
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                val pageTitle = when (selectedTab) {
-                                    TAB_MAP -> "Bản đồ"
-                                    TAB_DEVICES -> "Thiết bị"
-                                    TAB_SHARES -> "Chia sẻ vị trí"
-                                    TAB_HISTORY -> "Lịch sử di chuyển"
-                                    TAB_GEOFENCES -> "Vùng cảnh báo"
-                                    TAB_GROUPS -> "Nhóm"
-                                    TAB_ADMIN -> "Quản trị"
-                                    TAB_SETTINGS -> "Cài đặt"
-                                    else -> "Tiện ích"
-                                }
-                                Text(pageTitle, style = MaterialTheme.typography.titleLarge)
-                                Text(
-                                    loggedUser?.optString("email").orEmpty(),
-                                    style = MaterialTheme.typography.bodySmall
+                            val pageTitle = when (selectedTab) {
+                                TAB_MAP -> "Bản đồ"
+                                TAB_DEVICES -> "Thiết bị"
+                                TAB_SHARES -> "Chia sẻ vị trí"
+                                TAB_HISTORY -> "Lịch sử di chuyển"
+                                TAB_GEOFENCES -> "Vùng cảnh báo"
+                                TAB_GROUPS -> "Nhóm"
+                                TAB_ADMIN -> "Quản trị"
+                                TAB_SETTINGS -> "Cài đặt"
+                                TAB_ACCOUNT_DATA -> "Thông tin tài khoản"
+                                else -> "Tiện ích"
+                            }
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                GoogleAvatar(
+                                    photoUrl = loggedUser?.optString("picture_url").orEmpty(),
+                                    size = 42.dp
                                 )
+                                Spacer(Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        loggedUser?.optString("display_name").orEmpty()
+                                            .ifBlank { "Tài khoản GPS-LIO" },
+                                        style = MaterialTheme.typography.titleMedium,
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        loggedUser?.optString("email").orEmpty(),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        maxLines = 1
+                                    )
+                                    Text(pageTitle, style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                            IconButton(onClick = { selectedTab = TAB_ACCOUNT_DATA }) {
+                                Icon(Icons.Outlined.Info, contentDescription = "Thông tin dữ liệu")
                             }
                             IconButton(onClick = { selectedTab = TAB_SETTINGS }) {
                                 Icon(Icons.Outlined.Settings, contentDescription = "Cài đặt")
@@ -687,6 +724,11 @@ fun GpsLioApp() {
                                         selectedTab = TAB_MAP
                                         message = "Đã đăng xuất"
                                     }
+                                )
+                                TAB_ACCOUNT_DATA -> AccountDataScreen(
+                                    user = loggedUser ?: JSONObject(),
+                                    devices = devices,
+                                    onOpenHistory = { selectedTab = TAB_HISTORY }
                                 )
                             }
                         }
@@ -996,6 +1038,159 @@ private fun SharesScreen(
 
 
 @Composable
+private fun AccountDataScreen(
+    user: JSONObject,
+    devices: List<JSONObject>,
+    onOpenHistory: () -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    GoogleAvatar(
+                        photoUrl = user.optString("picture_url"),
+                        size = 60.dp
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(
+                            user.optString("display_name").ifBlank { "Tài khoản GPS-LIO" },
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(user.optString("email"), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Text("Thông tin tài khoản", style = MaterialTheme.typography.titleMedium)
+                    Text("Mã tài khoản: " + user.optString("id"), style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        "Vai trò: " + if (user.optString("role") == "OWNER") "Chủ sở hữu" else "Người dùng",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text("Tạo tài khoản: " + gpsFormatTimestamp(user.optLong("created_at")), style = MaterialTheme.typography.bodySmall)
+                    Text("Đăng nhập gần nhất: " + gpsFormatTimestamp(user.optLong("last_login_at")), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text("Dữ liệu hệ thống lưu", style = MaterialTheme.typography.titleMedium)
+                    Text("Hồ sơ Google: ảnh đại diện, họ tên và địa chỉ Gmail.", style = MaterialTheme.typography.bodySmall)
+                    Text("Quản lý thiết bị: mã thiết bị do ứng dụng tạo, tên thiết bị, model, thời điểm đăng ký và lần kết nối gần nhất.", style = MaterialTheme.typography.bodySmall)
+                    Text("Dữ liệu GPS: tọa độ, thời điểm ghi nhận, độ chính xác và tốc độ/độ cao khi thiết bị cung cấp; chỉ phát sinh khi bạn bật theo dõi và cấp quyền vị trí cần thiết.", style = MaterialTheme.typography.bodySmall)
+                    Text("Chia sẻ và vùng cảnh báo: email liên quan đến lời mời chia sẻ, quyền chia sẻ, tên vùng, tọa độ vùng và bán kính.", style = MaterialTheme.typography.bodySmall)
+                    Text("Các dữ liệu này được dùng để đăng nhập, quản lý tài khoản/thiết bị và cung cấp các chức năng GPS-LIO.", style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(
+                        onClick = onOpenHistory,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Outlined.History, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Xem lịch sử vị trí")
+                    }
+                }
+            }
+        }
+        item {
+            Text("Thiết bị đã ghi nhận: " + devices.size, style = MaterialTheme.typography.titleMedium)
+        }
+        if (devices.isEmpty()) {
+            item {
+                Text("Chưa có thiết bị nào được đăng ký.", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        items(devices) { device ->
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(device.optString("name", "Thiết bị"), style = MaterialTheme.typography.titleSmall)
+                    Text("Mã thiết bị: " + device.optString("id"), style = MaterialTheme.typography.bodySmall)
+                    Text("Model: " + device.optString("device_model").ifBlank { "Không có thông tin" }, style = MaterialTheme.typography.bodySmall)
+                    Text("Đăng ký: " + gpsFormatTimestamp(device.optLong("created_at")), style = MaterialTheme.typography.bodySmall)
+                    Text("Kết nối gần nhất: " + gpsFormatTimestamp(device.optLong("last_seen_at")), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GoogleAvatar(
+    photoUrl: String,
+    size: Dp
+) {
+    var avatar by remember(photoUrl) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    LaunchedEffect(photoUrl) {
+        avatar = withContext(Dispatchers.IO) {
+            if (!photoUrl.startsWith("https://")) {
+                null
+            } else {
+                runCatching {
+                    val parsed = URL(photoUrl)
+                    val host = parsed.host.lowercase()
+                    require(host == "googleusercontent.com" || host.endsWith(".googleusercontent.com"))
+                    val connection = parsed.openConnection()
+                    connection.connectTimeout = 5_000
+                    connection.readTimeout = 5_000
+                    connection.getInputStream().use { BitmapFactory.decodeStream(it) }
+                }.getOrNull()
+            }
+        }
+    }
+    Surface(
+        modifier = Modifier.size(size),
+        shape = CircleShape,
+        color = Color(0xFF242424)
+    ) {
+        val image = avatar
+        if (image != null) {
+            Image(
+                bitmap = image.asImageBitmap(),
+                contentDescription = "Ảnh đại diện Google",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Icon(
+                Icons.Outlined.Person,
+                contentDescription = "Ảnh đại diện",
+                modifier = Modifier.padding(8.dp)
+            )
+        }
+    }
+}
+
+private fun gpsFormatTimestamp(value: Long): String {
+    if (value <= 0L) return "Chưa có"
+    val millis = if (value < 10_000_000_000L) value * 1000L else value
+    return DateFormat.getDateTimeInstance(
+        DateFormat.MEDIUM,
+        DateFormat.SHORT,
+        java.util.Locale.forLanguageTag("vi-VN")
+    ).format(Date(millis))
+}
+
+@Composable
 private fun SettingsScreen(
     email: String,
     mapThemeMode: String,
@@ -1297,10 +1492,24 @@ private fun AdminScreen(
         LazyColumn(modifier = Modifier.weight(1f)) {
             items(users) { user ->
                 Card(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-                    Column(Modifier.padding(10.dp)) {
-                        Text(user.optString("email"), style = MaterialTheme.typography.titleSmall)
-                        Text(user.optString("display_name") + " · " + user.optString("role"), style = MaterialTheme.typography.bodySmall)
-                        Text("Đăng nhập lần cuối: " + user.optLong("last_login_at"), style = MaterialTheme.typography.bodySmall)
+                    Row(
+                        modifier = Modifier.padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        GoogleAvatar(
+                            photoUrl = user.optString("picture_url"),
+                            size = 38.dp
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Column {
+                            Text(user.optString("display_name"), style = MaterialTheme.typography.titleSmall)
+                            Text(user.optString("email"), style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                user.optString("role") + " · Đăng nhập: " +
+                                    gpsFormatTimestamp(user.optLong("last_login_at")),
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
                     }
                 }
             }
