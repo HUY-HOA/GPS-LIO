@@ -840,6 +840,9 @@ private fun LoginScreen(
     }
 }
 
+private const val ADDRESS_REFRESH_DISTANCE_METERS = 150f
+private const val ADDRESS_REFRESH_INTERVAL_MILLIS = 60_000L
+
 private object GpsAddressCache {
     private const val MAX_ENTRIES = 200
     private val entries = object : LinkedHashMap<String, String>(32, 0.75f, true) {
@@ -905,12 +908,42 @@ private fun GpsAddressLabel(
     style: androidx.compose.ui.text.TextStyle
 ) {
     val context = LocalContext.current
-    var address by remember(latitude, longitude) { mutableStateOf<String?>(null) }
-    var loading by remember(latitude, longitude) { mutableStateOf(true) }
+    var address by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var lastLookupLocation by remember { mutableStateOf<Pair<Double, Double>?>(null) }
+    var lastLookupAtMillis by remember { mutableStateOf(0L) }
 
     LaunchedEffect(latitude, longitude) {
-        loading = true
-        address = gpsReverseGeocode(context.applicationContext, latitude, longitude)
+        val previous = lastLookupLocation
+        val now = System.currentTimeMillis()
+        var movedMeters = Float.MAX_VALUE
+        if (previous != null) {
+            val distance = FloatArray(1)
+            android.location.Location.distanceBetween(
+                previous.first,
+                previous.second,
+                latitude,
+                longitude,
+                distance
+            )
+            movedMeters = distance[0]
+        }
+
+        // Avoid reverse-geocoding every GPS sample: refresh after 150 m of movement
+        // or once per minute when stationary.
+        if (
+            previous != null &&
+            movedMeters < ADDRESS_REFRESH_DISTANCE_METERS &&
+            now - lastLookupAtMillis < ADDRESS_REFRESH_INTERVAL_MILLIS
+        ) {
+            return@LaunchedEffect
+        }
+
+        loading = address == null
+        val resolved = gpsReverseGeocode(context.applicationContext, latitude, longitude)
+        if (!resolved.isNullOrBlank()) address = resolved
+        lastLookupLocation = latitude to longitude
+        lastLookupAtMillis = now
         loading = false
     }
 
