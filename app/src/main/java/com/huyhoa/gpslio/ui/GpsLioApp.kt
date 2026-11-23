@@ -9,6 +9,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -462,27 +463,23 @@ fun GpsLioApp() {
                             TAB_ACCOUNT_DATA -> "Thông tin tài khoản"
                             else -> "Tiện ích"
                         }
-                        if (selectedTab == TAB_MAP || selectedTab == TAB_HISTORY) {
+                        if (selectedTab == TAB_HISTORY) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(42.dp)
+                                    .height(38.dp)
                                     .padding(horizontal = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    if (selectedTab == TAB_MAP) Icons.Outlined.Map else Icons.Outlined.History,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(19.dp)
-                                )
-                                Spacer(Modifier.width(8.dp))
+                                Icon(Icons.Outlined.History, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(7.dp))
                                 Text(pageTitle, style = MaterialTheme.typography.titleSmall)
                                 Spacer(Modifier.weight(1f))
                                 IconButton(onClick = { selectedTab = TAB_ACCOUNT_DATA }) {
                                     Icon(Icons.Outlined.Person, contentDescription = "Thông tin tài khoản")
                                 }
                             }
-                        } else {
+                        } else if (selectedTab != TAB_MAP) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -520,7 +517,7 @@ fun GpsLioApp() {
                             }
                         }
 
-                        if (message.isNotBlank()) {
+                        if (message.isNotBlank() && selectedTab != TAB_MAP) {
                             Text(
                                 message,
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
@@ -542,6 +539,8 @@ fun GpsLioApp() {
                                     currentUserPictureUrl = loggedUser?.optString("picture_url").orEmpty(),
                                     remotePoints = livePoints,
                                     status = status,
+                                    screenMessage = message,
+                                    onOpenAccountData = { selectedTab = TAB_ACCOUNT_DATA },
                                     onStart = {
                                         val permissions = mutableListOf(
                                             Manifest.permission.ACCESS_FINE_LOCATION,
@@ -1026,12 +1025,24 @@ private fun MapScreen(
     currentUserPictureUrl: String,
     remotePoints: List<RemoteMapPoint>,
     status: String,
+    screenMessage: String,
+    onOpenAccountData: () -> Unit,
     onStart: () -> Unit,
     onStop: () -> Unit
 ) {
     var recenterRequest by remember { mutableStateOf(0) }
+    var detailsExpanded by remember { mutableStateOf(false) }
+    val lastUpdatedTime = remember(lastFix?.capturedAtMillis) {
+        lastFix?.takeIf { it.capturedAtMillis > 0L }?.let {
+            DateFormat.getTimeInstance(
+                DateFormat.SHORT,
+                Locale.forLanguageTag("vi-VN")
+            ).format(Date(it.capturedAtMillis))
+        }.orEmpty()
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
+        // Let the map use the complete screen area. All controls float above it.
         LibertyMap(
             darkMode = mapDarkMode,
             lastFix = lastFix,
@@ -1044,122 +1055,141 @@ private fun MapScreen(
         Surface(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .padding(8.dp),
+                .padding(horizontal = 6.dp, vertical = 5.dp)
+                .clickable { detailsExpanded = !detailsExpanded },
             color = Color(0xE6161616),
-            shape = RoundedCornerShape(14.dp),
-            shadowElevation = 4.dp
+            shape = RoundedCornerShape(22.dp),
+            shadowElevation = 3.dp
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         if (tracking) Icons.Outlined.GpsFixed else Icons.Outlined.LocationOn,
-                        contentDescription = null,
-                        modifier = Modifier.size(17.dp),
+                        contentDescription = if (tracking) "Theo dõi đang bật" else "Theo dõi đang tắt",
+                        modifier = Modifier.size(16.dp),
                         tint = if (tracking) MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Spacer(Modifier.width(5.dp))
+                    Spacer(Modifier.width(4.dp))
                     Text(
-                        if (tracking) "Theo dõi đang bật" else "Theo dõi đang tắt",
-                        style = MaterialTheme.typography.labelMedium,
+                        if (tracking) "Bật" else "Tắt",
+                        style = MaterialTheme.typography.labelSmall,
                         maxLines = 1
                     )
                     Spacer(Modifier.width(8.dp))
+                    if (lastFix != null) {
+                        Text(
+                            "±${lastFix.accuracyMeters.toInt()}m",
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1
+                        )
+                    } else {
+                        Text("Chờ GPS", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                    }
+                    Spacer(Modifier.width(8.dp))
                     Icon(
-                        Icons.Outlined.Sync,
-                        contentDescription = "Trạng thái cập nhật",
+                        Icons.Outlined.Group,
+                        contentDescription = "Số thiết bị đang chia sẻ",
                         modifier = Modifier.size(15.dp)
                     )
                     Spacer(Modifier.width(3.dp))
                     Text(
-                        status.ifBlank { "Chưa có trạng thái" },
-                        modifier = Modifier.weight(1f),
+                        remotePoints.size.toString(),
                         style = MaterialTheme.typography.labelSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        maxLines = 1
                     )
-                    if (lastFix != null) {
-                        Text(
-                            "±${lastFix.accuracyMeters.toInt()} m",
-                            style = MaterialTheme.typography.labelSmall
+                    Spacer(Modifier.width(5.dp))
+                    Icon(
+                        Icons.Outlined.MoreHoriz,
+                        contentDescription = "Mở thông tin vị trí",
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Spacer(Modifier.width(3.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(25.dp)
+                            .clickable { onOpenAccountData() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        GoogleAvatar(
+                            photoUrl = currentUserPictureUrl,
+                            size = 23.dp
                         )
                     }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        Icons.Outlined.LocationOn,
-                        contentDescription = "Địa chỉ hiện tại",
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    if (lastFix != null) {
-                        CurrentGpsAddressLabel(
-                            latitude = lastFix.latitude,
-                            longitude = lastFix.longitude,
-                            style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.weight(1f)
-                        )
-                    } else {
+
+                if (detailsExpanded) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.Sync, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(5.dp))
                         Text(
-                            "Đang chờ vị trí GPS",
+                            status.ifBlank { "Chưa có trạng thái cập nhật" },
                             style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-                    }
-                    Spacer(Modifier.weight(1f))
-                    if (remotePoints.isNotEmpty()) {
-                        Icon(
-                            Icons.Outlined.Group,
-                            contentDescription = "Thiết bị đang chia sẻ",
-                            modifier = Modifier.size(15.dp)
-                        )
+                        Spacer(Modifier.width(8.dp))
+                        Icon(Icons.Outlined.AccessTime, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(3.dp))
                         Text(
-                            "${remotePoints.size} thiết bị",
+                            lastUpdatedTime.ifBlank { "Chưa cập nhật" },
                             style = MaterialTheme.typography.labelSmall
                         )
                     }
-                }
-                if (lastFix != null) {
-                    Text(
-                        "Cập nhật lúc " + DateFormat.getTimeInstance(
-                            DateFormat.SHORT,
-                            Locale.forLanguageTag("vi-VN")
-                        ).format(Date(lastFix.capturedAtMillis)),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.LocationOn, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(5.dp))
+                        if (lastFix != null) {
+                            CurrentGpsAddressLabel(
+                                latitude = lastFix.latitude,
+                                longitude = lastFix.longitude,
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.weight(1f)
+                            )
+                        } else {
+                            Text(
+                                "Chưa có vị trí hiện tại",
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
+                    }
+                    if (screenMessage.isNotBlank()) {
+                        Text(
+                            screenMessage,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }
 
         Surface(
             modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(10.dp),
+                .align(Alignment.BottomEnd)
+                .padding(8.dp),
             color = Color(0xE6161616),
-            shape = RoundedCornerShape(28.dp),
-            shadowElevation = 5.dp
+            shape = CircleShape,
+            shadowElevation = 4.dp
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 5.dp, vertical = 3.dp),
+                modifier = Modifier.padding(horizontal = 1.dp, vertical = 1.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Button(
-                    onClick = if (tracking) onStop else onStart,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 7.dp)
+                IconButton(
+                    onClick = if (tracking) onStop else onStart
                 ) {
                     Icon(
-                        if (tracking) Icons.Outlined.LocationOn else Icons.Outlined.GpsFixed,
-                        contentDescription = null,
-                        modifier = Modifier.size(17.dp)
+                        if (tracking) Icons.Outlined.GpsFixed else Icons.Outlined.LocationOn,
+                        contentDescription = if (tracking) "Dừng theo dõi vị trí" else "Bật theo dõi vị trí",
+                        tint = if (tracking) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurface
                     )
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (tracking) "Dừng" else "Bật theo dõi")
                 }
                 IconButton(
                     onClick = { recenterRequest += 1 },
