@@ -14,6 +14,7 @@ import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Build
+import android.os.HandlerThread
 import android.os.IBinder
 import android.os.Looper
 import androidx.core.app.NotificationCompat
@@ -30,10 +31,14 @@ class LocationTrackingService : Service(), LocationListener {
     private lateinit var locationManager: LocationManager
     private var lastAcceptedLocation: Location? = null
     private var lastAcceptedAtMillis: Long = 0L
+    private var locationThread: HandlerThread? = null
+    private var locationLooper: Looper? = null
 
     override fun onCreate() {
         super.onCreate()
         locationManager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        locationThread = HandlerThread("GPS-LIO-Location").apply { start() }
+        locationLooper = locationThread?.looper
         createNotificationChannel()
     }
 
@@ -102,7 +107,7 @@ class LocationTrackingService : Service(), LocationListener {
                     BASE_INTERVAL_MILLIS,
                     0f,
                     this,
-                    Looper.getMainLooper()
+                    locationLooper ?: Looper.getMainLooper()
                 )
             }
 
@@ -112,7 +117,7 @@ class LocationTrackingService : Service(), LocationListener {
                     BASE_INTERVAL_MILLIS,
                     0f,
                     this,
-                    Looper.getMainLooper()
+                    locationLooper ?: Looper.getMainLooper()
                 )
             }
         } catch (_: SecurityException) {
@@ -167,6 +172,7 @@ class LocationTrackingService : Service(), LocationListener {
 
     private fun stopTracking() {
         runCatching { locationManager.removeUpdates(this) }
+        releaseLocationThread()
         TrackingState.setTracking(false)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -213,8 +219,15 @@ class LocationTrackingService : Service(), LocationListener {
         }
     }
 
+    private fun releaseLocationThread() {
+        locationThread?.quitSafely()
+        locationThread = null
+        locationLooper = null
+    }
+
     override fun onDestroy() {
         runCatching { locationManager.removeUpdates(this) }
+        releaseLocationThread()
         TrackingState.setTracking(false)
         super.onDestroy()
     }
