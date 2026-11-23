@@ -1,6 +1,7 @@
 package com.huyhoa.gpslio.data
 
 import android.content.Context
+import android.os.Build
 import com.huyhoa.gpslio.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -8,6 +9,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Locale
+import java.util.TimeZone
 
 object ApiClient {
     suspend fun createAuthChallenge(context: Context): JSONObject =
@@ -69,11 +72,39 @@ object ApiClient {
             registerCurrentDeviceBlocking(context)
         }
 
+    @Suppress("DEPRECATION")
+    private fun collectDeviceTechnicalInfo(context: Context): JSONObject {
+        val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
+        val metrics = context.resources.displayMetrics
+        val versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            packageInfo.longVersionCode
+        } else {
+            packageInfo.versionCode.toLong()
+        }
+        return JSONObject()
+            .put("manufacturer", Build.MANUFACTURER.orEmpty().take(80))
+            .put("model", Build.MODEL.orEmpty().take(100))
+            .put("brand", Build.BRAND.orEmpty().take(80))
+            .put("product", Build.PRODUCT.orEmpty().take(100))
+            .put("deviceCodeName", Build.DEVICE.orEmpty().take(100))
+            .put("supportedAbis", Build.SUPPORTED_ABIS.joinToString(",").take(300))
+            .put("androidVersion", Build.VERSION.RELEASE.orEmpty().take(40))
+            .put("sdkInt", Build.VERSION.SDK_INT)
+            .put("appVersionName", (packageInfo.versionName ?: "").take(40))
+            .put("appVersionCode", versionCode)
+            .put("localeTag", Locale.getDefault().toLanguageTag().take(40))
+            .put("timeZoneId", TimeZone.getDefault().id.take(80))
+            .put("screenWidthPx", metrics.widthPixels)
+            .put("screenHeightPx", metrics.heightPixels)
+            .put("densityDpi", metrics.densityDpi)
+    }
+
     private fun registerCurrentDeviceBlocking(context: Context): JSONObject {
         val body = JSONObject()
             .put("id", DeviceStore.id(context))
             .put("name", DeviceStore.displayName())
             .put("deviceModel", DeviceStore.model())
+            .put("deviceInfo", collectDeviceTechnicalInfo(context))
         DeviceStore.stableKey(context)?.let { body.put("deviceKey", it) }
 
         val result = request(
