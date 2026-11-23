@@ -30,6 +30,14 @@ android {
         targetSdk = 36
         versionCode = System.getenv("GPS_LIO_VERSION_CODE")?.toIntOrNull() ?: 2
         versionName = System.getenv("GPS_LIO_VERSION_NAME") ?: "0.2.0"
+        val firebaseApiKey = System.getenv("FIREBASE_API_KEY") ?: ""
+        val firebaseProjectId = System.getenv("FIREBASE_PROJECT_ID") ?: ""
+        val firebaseSenderId = System.getenv("FIREBASE_SENDER_ID") ?: ""
+        val firebaseAppId = System.getenv("FIREBASE_APP_ID") ?: ""
+        buildConfigField("String", "FIREBASE_API_KEY", "\"$firebaseApiKey\"")
+        buildConfigField("String", "FIREBASE_PROJECT_ID", "\"$firebaseProjectId\"")
+        buildConfigField("String", "FIREBASE_SENDER_ID", "\"$firebaseSenderId\"")
+        buildConfigField("String", "FIREBASE_APP_ID", "\"$firebaseAppId\"")
     }
 
     compileOptions {
@@ -39,6 +47,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     signingConfigs {
@@ -72,6 +81,8 @@ android {
 }
 
 dependencies {
+    implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
+    implementation("com.google.firebase:firebase-messaging")
     implementation(platform("androidx.compose:compose-bom:2026.09.00"))
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.core:core-ktx:1.19.1")
