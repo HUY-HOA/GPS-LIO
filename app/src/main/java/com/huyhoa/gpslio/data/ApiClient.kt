@@ -66,23 +66,28 @@ object ApiClient {
 
     suspend fun registerCurrentDevice(context: Context): JSONObject =
         withContext(Dispatchers.IO) {
-            val body = JSONObject()
-                .put("id", DeviceStore.id(context))
-                .put("name", DeviceStore.displayName())
-                .put("deviceModel", DeviceStore.model())
-            DeviceStore.stableKey(context)?.let { body.put("deviceKey", it) }
-
-            val result = request(
-                context = context,
-                path = "/devices",
-                method = "POST",
-                body = body
-            )
-            result.optString("id")
-                .takeIf { it.isNotBlank() }
-                ?.let { DeviceStore.saveId(context, it) }
-            result
+            registerCurrentDeviceBlocking(context)
         }
+
+    private fun registerCurrentDeviceBlocking(context: Context): JSONObject {
+        val body = JSONObject()
+            .put("id", DeviceStore.id(context))
+            .put("name", DeviceStore.displayName())
+            .put("deviceModel", DeviceStore.model())
+        DeviceStore.stableKey(context)?.let { body.put("deviceKey", it) }
+
+        val result = request(
+            context = context,
+            path = "/devices",
+            method = "POST",
+            body = body
+        )
+        result.optString("id")
+            .takeIf { it.isNotBlank() }
+            ?.let { DeviceStore.saveId(context, it) }
+        DeviceStore.markRegistered(context)
+        return result
+    }
 
     suspend fun devices(context: Context): JSONArray = withContext(Dispatchers.IO) {
         request(context, "/devices", "GET").optJSONArray("devices") ?: JSONArray()
@@ -306,19 +311,14 @@ object ApiClient {
 
     fun syncPending(context: Context) {
         val token = SessionStore.token(context) ?: return
-        request(
-            context,
-            "/devices",
-            "POST",
-            token = token,
-            body = JSONObject()
-                .put("id", DeviceStore.id(context))
-                .put("name", DeviceStore.displayName())
-                .put("deviceModel", DeviceStore.model())
-        )
-
         val accountId = SessionStore.user(context)?.optString("id").orEmpty()
         if (accountId.isBlank()) return
+
+        // Register once per signed-in account/device. Do not add an extra API/D1 write
+        // in every location batch; retry registration here only if the first attempt failed.
+        if (!DeviceStore.isRegistered(context)) {
+            registerCurrentDeviceBlocking(context)
+        }
 
         val queue = LocationQueueDb.get(context)
         while (true) {
