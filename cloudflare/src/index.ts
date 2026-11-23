@@ -694,21 +694,27 @@ async function handleAdmin(
   if (user.role !== "OWNER") return failure(request, env, "Chỉ chủ sở hữu được xem mục này", 403);
 
   if (url.pathname === "/admin/app-update-policy" && request.method === "POST") {
-    const body = await readJson<{ mandatory?: unknown; requiredVersion?: unknown }>(request) || {};
-    const mandatory = body.mandatory === true;
-    const requiredVersion = mandatory ? String(body.requiredVersion || "").trim() : null;
-    if (mandatory && !new RegExp("^\\d+(?:\\.\\d+){1,3}$").test(requiredVersion || "")) {
-      return failure(request, env, "Phiên bản bắt buộc không hợp lệ", 400);
+    const body = await readJson<{ announcement?: unknown }>(request) || {};
+    if (body.announcement !== true) {
+      return failure(request, env, "Chỉ chấp nhận thông báo cập nhật không bắt buộc", 400);
     }
-    const now = Math.floor(Date.now() / 1000);
+    const previous = await env.DB.prepare(
+      "SELECT updated_at FROM app_update_policy WHERE id = 1"
+    ).first<{ updated_at: number }>();
+    const now = Math.max(Math.floor(Date.now() / 1000), Number(previous?.updated_at || 0) + 1);
     await env.DB.prepare(
       "INSERT INTO app_update_policy (id, mandatory, required_version, updated_at, updated_by_user_id) " +
-      "VALUES (1, ?, ?, ?, ?) " +
-      "ON CONFLICT(id) DO UPDATE SET mandatory = excluded.mandatory, " +
-      "required_version = excluded.required_version, updated_at = excluded.updated_at, " +
-      "updated_by_user_id = excluded.updated_by_user_id"
-    ).bind(mandatory ? 1 : 0, requiredVersion, now, user.id).run();
-    return response(request, env, { updated: true, mandatory, requiredVersion, updatedAt: now });
+      "VALUES (1, 0, NULL, ?, ?) " +
+      "ON CONFLICT(id) DO UPDATE SET mandatory = 0, required_version = NULL, " +
+      "updated_at = excluded.updated_at, updated_by_user_id = excluded.updated_by_user_id"
+    ).bind(now, user.id).run();
+    return response(request, env, {
+      updated: true,
+      announcementSent: true,
+      mandatory: false,
+      requiredVersion: null,
+      updatedAt: now
+    });
   }
 
   if (url.pathname === "/admin/users" && request.method === "GET") {
@@ -1660,8 +1666,9 @@ export default {
         "SELECT mandatory, required_version, updated_at FROM app_update_policy WHERE id = 1"
       ).first<{ mandatory: number; required_version: string | null; updated_at: number }>();
       return response(request, env, {
-        mandatory: Number(row?.mandatory || 0) === 1,
-        requiredVersion: row?.required_version || null,
+        // Legacy forced-update flags are ignored: all update notices are optional.
+        mandatory: false,
+        requiredVersion: null,
         updatedAt: Number(row?.updated_at || 0)
       });
     }
