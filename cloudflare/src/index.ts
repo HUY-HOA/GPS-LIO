@@ -15,6 +15,7 @@ interface Env {
   AUTH_CHALLENGE_LIMITER?: RateLimitBinding;
   AUTH_LOGIN_LIMITER?: RateLimitBinding;
   USER_API_LIMITER?: RateLimitBinding;
+  FCM_SERVICE_ACCOUNT_JSON?: string;
 }
 
 interface AuthUser {
@@ -120,6 +121,128 @@ function base64UrlEncode(bytes: Uint8Array): string {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary).replace(/=/g, "").split("+").join("-").split("/").join("_");
+}
+
+function fcmBase64Url(value: string | Uint8Array): string {
+  const bytes = typeof value === "string" ? new TextEncoder().encode(value) : value;
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/g, "");
+}
+
+function fcmPrivateKeyBytes(pemValue: string): Uint8Array {
+  const encoded = pemValue
+    .replace("-----BEGIN PRIVATE KEY-----", "")
+    .replace("-----END PRIVATE KEY-----", "")
+    .replace(/\\s/g, "");
+  const binary = atob(encoded);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return bytes;
+}
+
+async function sendFcmTopicUpdate(
+  env: Env,
+  topic: string,
+  appName: string,
+  version: string
+): Promise<string> {
+  if (!env.FCM_SERVICE_ACCOUNT_JSON) {
+    throw new Error("Cloudflare chưa được cấu hình khóa Firebase Cloud Messaging.");
+  }
+  let serviceAccount: {
+    project_id?: string;
+    client_email?: string;
+    private_key?: string;
+  };
+  try {
+    serviceAccount = JSON.parse(env.FCM_SERVICE_ACCOUNT_JSON);
+  } catch {
+    throw new Error("Khóa Firebase trên Cloudflare không phải JSON hợp lệ.");
+  }
+  const projectId = String(serviceAccount.project_id || "");
+  const clientEmail = String(serviceAccount.client_email || "");
+  const privateKeyPem = String(serviceAccount.private_key || "");
+  if (!/^[a-z0-9-]+$/.test(projectId) || !clientEmail.includes("@") || !privateKeyPem.includes("PRIVATE KEY")) {
+    throw new Error("Khóa Firebase trên Cloudflare còn thiếu thông tin tài khoản dịch vụ.");
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+  const jwtHeader = fcmBase64Url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+  const jwtClaims = fcmBase64Url(JSON.stringify({
+    iss: clientEmail,
+    scope: "https://www.googleapis.com/auth/firebase.messaging",
+    aud: "https://oauth2.googleapis.com/token",
+    iat: now,
+    exp: now + 3600
+  }));
+  const unsignedJwt = jwtHeader + "." + jwtClaims;
+  const signingKey = await crypto.subtle.importKey(
+    "pkcs8",
+    fcmPrivateKeyBytes(privateKeyPem),
+    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const signature = await crypto.subtle.sign(
+    "RSASSA-PKCS1-v1_5",
+    signingKey,
+    new TextEncoder().encode(unsignedJwt)
+  );
+  const assertion = unsignedJwt + "." + fcmBase64Url(new Uint8Array(signature));
+
+  const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      assertion
+    })
+  });
+  const tokenBody = await tokenResponse.json() as { access_token?: string; error?: string };
+  if (!tokenResponse.ok || typeof tokenBody.access_token !== "string") {
+    console.error(JSON.stringify({
+      message: "Firebase OAuth token request failed",
+      status: tokenResponse.status,
+      error: String(tokenBody.error || "unknown").slice(0, 120)
+    }));
+    throw new Error("Cloudflare không xác thực được với Firebase. Kiểm tra khóa tài khoản dịch vụ.");
+  }
+
+  const sendResponse = await fetch(
+    "https://fcm.googleapis.com/v1/projects/" + encodeURIComponent(projectId) + "/messages:send",
+    {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + tokenBody.access_token,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        message: {
+          topic,
+          data: {
+            type: "app_update",
+            title: appName + " có bản cập nhật mới",
+            body: "Đã có phiên bản " + version + ". Nhấn để mở ứng dụng và kiểm tra cập nhật.",
+            version
+          },
+          android: { priority: "HIGH", ttl: "3600s" }
+        }
+      })
+    }
+  );
+  const sendText = await sendResponse.text();
+  if (!sendResponse.ok) {
+    console.error(JSON.stringify({
+      message: "Firebase Cloud Messaging send failed",
+      status: sendResponse.status,
+      response: sendText.slice(0, 400)
+    }));
+    throw new Error("Firebase từ chối gửi thông báo. Kiểm tra FCM HTTP v1 và quyền Cloud Messaging.");
+  }
+  let sendBody: { name?: string } = {};
+  try { sendBody = JSON.parse(sendText) as { name?: string }; } catch { /* keep accepted fallback */ }
+  return String(sendBody.name || "accepted");
 }
 
 function randomToken(size = 32): string {
@@ -694,9 +817,27 @@ async function handleAdmin(
   if (user.role !== "OWNER") return failure(request, env, "Chỉ chủ sở hữu được xem mục này", 403);
 
   if (url.pathname === "/admin/app-update-policy" && request.method === "POST") {
-    const body = await readJson<{ announcement?: unknown }>(request) || {};
+    const body = await readJson<{ announcement?: unknown; version?: unknown }>(request) || {};
     if (body.announcement !== true) {
       return failure(request, env, "Chỉ chấp nhận thông báo cập nhật không bắt buộc", 400);
+    }
+    const version = typeof body.version === "string" && /^[0-9A-Za-z._+-]{1,40}$/.test(body.version)
+      ? body.version
+      : "mới";
+    let messageId: string;
+    try {
+      messageId = await sendFcmTopicUpdate(env, "gps-lio-update-notices", "GPS-LIO", version);
+    } catch (error) {
+      console.error(JSON.stringify({
+        message: "GPS-LIO update push could not be sent",
+        error: error instanceof Error ? error.message : "unknown"
+      }));
+      return failure(
+        request,
+        env,
+        error instanceof Error ? error.message : "Không thể gửi thông báo qua Firebase.",
+        503
+      );
     }
     const previous = await env.DB.prepare(
       "SELECT updated_at FROM app_update_policy WHERE id = 1"
@@ -711,6 +852,10 @@ async function handleAdmin(
     return response(request, env, {
       updated: true,
       announcementSent: true,
+      notificationSent: true,
+      pushMessageId: messageId,
+      target: "gps-lio-update-notices",
+      version,
       mandatory: false,
       requiredVersion: null,
       updatedAt: now
