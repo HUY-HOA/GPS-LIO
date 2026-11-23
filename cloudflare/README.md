@@ -13,7 +13,7 @@ Không có Firebase Cloud Messaging hoặc dịch vụ push tương đương. An
 - Cả ba ứng dụng thống nhất vai trò tài khoản trong D1/API là `OWNER` và `CUSTOMER`.
 - Migration `0005_owner_customer_roles.sql` chuyển `admin` thành `OWNER`, `user` thành `CUSTOMER`, giữ nguyên ID và toàn bộ tài khoản/dữ liệu liên quan, đồng thời khóa hệ thống chỉ có một `OWNER`.
 - Các đường dẫn API và màn hình có chữ `admin` vẫn giữ nguyên vì đó là tên khu vực quản trị, không phải giá trị vai trò. Không xóa tài khoản, thiết bị, nhóm, lượt chia sẻ hay lịch sử vị trí.
-- Phiên đăng nhập dùng bearer token ngẫu nhiên; Worker chỉ lưu SHA-256 hash trong bảng D1 `sessions`, thời hạn 7 ngày. Không cần `SESSION_SECRET` hoặc JWT ký bằng secret riêng.
+- Phiên đăng nhập dùng bearer token ngẫu nhiên; Worker chỉ lưu SHA-256 hash trong D1 `sessions` và không tự hết hạn. Phiên chỉ bị vô hiệu hóa khi đăng xuất hoặc bị thu hồi ở máy chủ. Không cần `SESSION_SECRET` hoặc JWT ký bằng secret riêng.
 
 ## Thành phần
 
