@@ -1429,6 +1429,35 @@ private fun SettingsScreen(
                                 )
                             }
                         )
+                        DropdownMenuItem(
+                            text = { Text("Kiểm tra cập nhật") },
+                            onClick = {
+                                showSettingsMenu = false
+                                (context as? android.app.Activity)?.let {
+                                    AppUpdateManager.check(it, forceCheck = true)
+                                }
+                            }
+                        )
+                        if (isOwner) {
+                            DropdownMenuItem(
+                                text = { Text("Yêu cầu cập nhật bắt buộc") },
+                                onClick = {
+                                    showSettingsMenu = false
+                                    (context as? android.app.Activity)?.let {
+                                        AppUpdateManager.setMandatoryUpdate(it, SessionStore.token(context), true)
+                                    }
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Tắt yêu cầu cập nhật bắt buộc") },
+                                onClick = {
+                                    showSettingsMenu = false
+                                    (context as? android.app.Activity)?.let {
+                                        AppUpdateManager.setMandatoryUpdate(it, SessionStore.token(context), false)
+                                    }
+                                }
+                            )
+                        }
                         if (isOwner) {
                             DropdownMenuItem(
                                 text = { Text("Danh sách người dùng") },
