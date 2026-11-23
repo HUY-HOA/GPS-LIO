@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import org.json.JSONArray
 import org.json.JSONObject
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -41,24 +42,41 @@ object SessionStore {
     fun queuePendingLogout(context: Context, token: String): Boolean {
         if (token.isBlank()) return false
         return runCatching {
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .edit()
-                .putString(PENDING_LOGOUT_KEY, encrypt(token))
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val pending = pendingLogoutTokens(context).toMutableList()
+            if (token !in pending) pending += token
+            prefs.edit()
+                .putString(PENDING_LOGOUT_KEY, encrypt(JSONArray(pending).toString()))
                 .commit()
         }.getOrDefault(false)
     }
 
-    fun pendingLogoutToken(context: Context): String? {
+    fun pendingLogoutTokens(context: Context): List<String> {
         val encrypted = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(PENDING_LOGOUT_KEY, null) ?: return null
-        return runCatching { decrypt(encrypted) }.getOrNull()
+            .getString(PENDING_LOGOUT_KEY, null) ?: return emptyList()
+        return runCatching {
+            val decoded = decrypt(encrypted)
+            if (!decoded.trimStart().startsWith("[")) {
+                listOf(decoded).filter { it.isNotBlank() }
+            } else {
+                val values = JSONArray(decoded)
+                (0 until values.length())
+                    .mapNotNull { index -> values.optString(index).takeIf { it.isNotBlank() } }
+                    .distinct()
+            }
+        }.getOrDefault(emptyList())
     }
 
-    fun clearPendingLogout(context: Context) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit()
-            .remove(PENDING_LOGOUT_KEY)
-            .apply()
+    fun clearPendingLogout(context: Context, token: String) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val pending = pendingLogoutTokens(context).filterNot { it == token }
+        val editor = prefs.edit()
+        if (pending.isEmpty()) {
+            editor.remove(PENDING_LOGOUT_KEY)
+        } else {
+            editor.putString(PENDING_LOGOUT_KEY, encrypt(JSONArray(pending).toString()))
+        }
+        editor.apply()
     }
 
     fun clear(context: Context) {
