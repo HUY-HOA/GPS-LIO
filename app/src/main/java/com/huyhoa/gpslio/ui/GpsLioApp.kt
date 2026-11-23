@@ -1813,11 +1813,41 @@ private fun AdminScreen(
         Text("Thiết bị: " + devices.size, style = MaterialTheme.typography.titleMedium)
         LazyColumn(modifier = Modifier.height(180.dp)) {
             items(devices) { device ->
-                Text(
-                    device.optString("name") + " · " + device.optString("owner_email"),
-                    modifier = Modifier.padding(vertical = 4.dp),
-                    style = MaterialTheme.typography.bodySmall
-                )
+                val technical = runCatching {
+                    JSONObject(device.optString("technical_info_json", "{}"))
+                }.getOrElse { JSONObject() }
+                Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(device.optString("name") + " · " + device.optString("owner_email"), style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            listOf(technical.optString("manufacturer"), technical.optString("model")).filter { it.isNotBlank() }.joinToString(" "),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Text(
+                            "Android " + technical.optString("androidVersion").ifBlank { device.optString("device_model") } +
+                                " · GPS-LIO " + technical.optString("appVersionName").ifBlank { "—" },
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        val screen = if (technical.optInt("screenWidthPx") > 0 && technical.optInt("screenHeightPx") > 0) {
+                            technical.optInt("screenWidthPx").toString() + " × " + technical.optInt("screenHeightPx") + " px"
+                        } else "—"
+                        Text(
+                            "API " + technical.optString("sdkInt", "—") + " · " + screen +
+                                " · " + technical.optString("densityDpi", "—") + " dpi",
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                        Text(
+                            listOf(technical.optString("localeTag"), technical.optString("timeZoneId"), technical.optString("supportedAbis"))
+                                .filter { it.isNotBlank() }.joinToString(" · "),
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                        Text(
+                            "Đăng ký: " + gpsFormatTimestamp(device.optLong("created_at")) +
+                                " · Hoạt động: " + gpsFormatTimestamp(device.optLong("last_seen_at")),
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                }
             }
         }
     }
