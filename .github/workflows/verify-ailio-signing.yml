@@ -1,0 +1,68 @@
+name: GPS-LIO - Verify shared AILIO signing key
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/verify-ailio-signing.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Set up JDK 21
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Verify shared AILIO signing secrets
+        shell: bash
+        env:
+          AILIO_KEYSTORE_BASE64: ${{ secrets.AILIO_KEYSTORE_BASE64 }}
+          AILIO_KEYSTORE_PASSWORD: ${{ secrets.AILIO_KEYSTORE_PASSWORD }}
+          AILIO_KEY_ALIAS: ${{ secrets.AILIO_KEY_ALIAS }}
+          AILIO_KEY_PASSWORD: ${{ secrets.AILIO_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          set +x
+
+          for name in AILIO_KEYSTORE_BASE64 AILIO_KEYSTORE_PASSWORD AILIO_KEY_ALIAS AILIO_KEY_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Missing shared repository secret: $name"
+              exit 1
+            fi
+          done
+
+          KEYSTORE_PATH="$RUNNER_TEMP/ailio-release-key"
+          INFO_PATH="$RUNNER_TEMP/ailio-certificate-info.txt"
+          trap 'rm -f "$KEYSTORE_PATH" "$INFO_PATH"' EXIT
+
+          printf '%s' "$AILIO_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          chmod 600 "$KEYSTORE_PATH"
+          test -s "$KEYSTORE_PATH"
+
+          keytool -list -v -keystore "$KEYSTORE_PATH" -storepass "$AILIO_KEYSTORE_PASSWORD" -alias "$AILIO_KEY_ALIAS" > "$INFO_PATH"
+
+          SHA1="$(awk 'tolower($1) == "sha1:" {print $2; exit}' "$INFO_PATH")"
+          SHA256="$(awk 'tolower($1) == "sha256:" {print $2; exit}' "$INFO_PATH")"
+          if [[ -z "$SHA1" ]]; then
+            echo "::error::Could not read SHA-1 from the shared AILIO signing certificate."
+            exit 1
+          fi
+
+          {
+            echo "## Shared AILIO signing certificate"
+            echo
+            echo "- SHA-1: $SHA1"
+            if [[ -n "$SHA256" ]]; then echo "- SHA-256: $SHA256"; fi
+            echo
+            echo "Only public certificate fingerprints are reported. Private signing material is not printed or uploaded."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          echo "Shared AILIO signing certificate SHA-1: $SHA1"
