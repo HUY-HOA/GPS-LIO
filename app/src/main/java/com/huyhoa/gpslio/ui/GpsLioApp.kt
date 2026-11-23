@@ -2120,7 +2120,7 @@ private fun HistoryScreen(
                 recenterRequest = 0,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(0.58f),
+                    .weight(0.80f),
                 historyRoute = routePoints
             )
             Text(
@@ -2132,7 +2132,7 @@ private fun HistoryScreen(
             )
 
             LazyColumn(
-                modifier = Modifier.weight(0.42f),
+                modifier = Modifier.weight(0.20f),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 items(selectedDayRows) { point ->
