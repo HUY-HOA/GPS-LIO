@@ -26,6 +26,13 @@ import com.huyhoa.gpslio.data.SyncScheduler
 import com.huyhoa.gpslio.data.SessionStore
 import java.util.UUID
 
+private data class MotionSample(
+    val speedMetersPerSecond: Float,
+    val accelerationMetersPerSecondSquared: Float,
+    val state: String,
+    val isImportantEvent: Boolean
+)
+
 class LocationTrackingService : Service(), LocationListener {
 
     private lateinit var locationManager: LocationManager
@@ -35,6 +42,8 @@ class LocationTrackingService : Service(), LocationListener {
     private var lastMotionAtMillis: Long = 0L
     private var stableFixCount: Int = 0
     private var movingMode: Boolean = true
+    private var lastMeasuredSpeedMetersPerSecond: Float = 0f
+    private var lastMotionEventRecordedAtMillis: Long = 0L
     private var locationThread: HandlerThread? = null
     private var locationLooper: Looper? = null
 
@@ -115,6 +124,8 @@ class LocationTrackingService : Service(), LocationListener {
             lastMotionAtMillis = System.currentTimeMillis()
             stableFixCount = 0
             movingMode = true
+            lastMeasuredSpeedMetersPerSecond = 0f
+            lastMotionEventRecordedAtMillis = 0L
             TrackingState.setTracking(true)
             requestLocationUpdatesForMode(gpsEnabled, networkEnabled)
         } catch (_: SecurityException) {
@@ -130,16 +141,20 @@ class LocationTrackingService : Service(), LocationListener {
         if (location.hasAccuracy() && location.accuracy > MAX_ACCEPTED_ACCURACY_METERS) return
 
         val now = System.currentTimeMillis()
-        updateMotionMode(location, now)
+        val motion = updateMotionMode(location, now)
 
         val fix = LocationFix(
             id = UUID.randomUUID().toString(),
             latitude = location.latitude,
             longitude = location.longitude,
             accuracyMeters = if (location.hasAccuracy()) location.accuracy else -1f,
-            capturedAtMillis = location.time
+            capturedAtMillis = location.time,
+            speedMetersPerSecond = motion.speedMetersPerSecond,
+            altitudeMeters = if (location.hasAltitude()) location.altitude else null,
+            accelerationMetersPerSecondSquared = motion.accelerationMetersPerSecondSquared,
+            motionState = motion.state
         )
-        // Refresh this phone's marker from each good fix, independently of upload batching.
+        // The live marker follows every accepted GPS fix; history uses a filtered cadence.
         TrackingState.updateLocation(fix)
 
         val previous = lastAcceptedLocation
@@ -147,13 +162,21 @@ class LocationTrackingService : Service(), LocationListener {
         val minimumDistance = if (movingMode) MOVING_RECORD_DISTANCE_METERS else STATIONARY_RECORD_DISTANCE_METERS
         val maximumInterval = if (movingMode) MOVING_RECORD_INTERVAL_MILLIS else STATIONARY_RECORD_INTERVAL_MILLIS
         val elapsedSinceRecord = now - lastAcceptedAtMillis
+        val eventCooldownElapsed = now - lastMotionEventRecordedAtMillis >= MOTION_EVENT_COOLDOWN_MILLIS
+        val importantEvent = motion.isImportantEvent && eventCooldownElapsed
 
-        // A hard minimum gap caps database writes even when a vehicle is moving quickly.
-        if (previous != null && elapsedSinceRecord < MINIMUM_RECORD_GAP_MILLIS) {
+        // Preserve an acceleration/sudden-stop event even when it occurs between regular samples.
+        if (
+            previous != null &&
+            elapsedSinceRecord < MINIMUM_RECORD_GAP_MILLIS &&
+            !importantEvent
+        ) {
             return
         }
         // Drop stationary GPS drift; keep one heartbeat location periodically.
-        if (previous != null &&
+        if (
+            !importantEvent &&
+            previous != null &&
             distanceFromLastAccepted < minimumDistance &&
             elapsedSinceRecord < maximumInterval
         ) {
@@ -162,35 +185,52 @@ class LocationTrackingService : Service(), LocationListener {
 
         lastAcceptedLocation = Location(location)
         lastAcceptedAtMillis = now
+        if (importantEvent) lastMotionEventRecordedAtMillis = now
         LocationQueueDb.get(this).enqueue(fix)
         GeofenceMonitor.check(this, fix)
 
-        // Upload one compact batch at a time; no per-fix HTTP request.
+        // Upload a compact batch instead of issuing one HTTP request per GPS sample.
         SyncScheduler.enqueue(
             this,
             if (movingMode) MOVING_SYNC_INTERVAL_MILLIS else STATIONARY_SYNC_INTERVAL_MILLIS
         )
     }
 
-    private fun updateMotionMode(location: Location, now: Long) {
+    private fun updateMotionMode(location: Location, now: Long): MotionSample {
         val previous = lastObservedLocation
         if (previous == null) {
+            val initialSpeed = if (location.hasSpeed()) location.speed.coerceAtLeast(0f) else 0f
+            lastMeasuredSpeedMetersPerSecond = initialSpeed
             lastObservedLocation = Location(location)
-            return
+            return MotionSample(initialSpeed, 0f, "MOVING", false)
         }
 
         val elapsedMillis = (location.time - previous.time).coerceAtLeast(1_000L)
+        val elapsedSeconds = elapsedMillis / 1_000f
         val distanceMeters = previous.distanceTo(location)
         val accuracy = maxOf(
             if (location.hasAccuracy()) location.accuracy else 20f,
             if (previous.hasAccuracy()) previous.accuracy else 20f
         )
         val movementThreshold = (accuracy * 0.5f).coerceIn(12f, 45f)
-        val reportedSpeed = if (location.hasSpeed()) location.speed else 0f
-        val calculatedSpeed = distanceMeters / (elapsedMillis / 1_000f)
-        val reliableSpeed = maxOf(reportedSpeed, calculatedSpeed)
+        val calculatedSpeed = distanceMeters / elapsedSeconds
+        val reportedSpeed = if (location.hasSpeed()) location.speed.coerceAtLeast(0f) else calculatedSpeed
+        val speed = if (location.hasSpeed() && accuracy <= 50f) {
+            reportedSpeed
+        } else {
+            calculatedSpeed
+        }.coerceIn(0f, MAX_REASONABLE_SPEED_METERS_PER_SECOND)
 
-        val moving = (reportedSpeed >= MOVING_SPEED_METERS_PER_SECOND && accuracy <= 50f) ||
+        val acceleration = ((speed - lastMeasuredSpeedMetersPerSecond) / elapsedSeconds)
+            .coerceIn(-MAX_REASONABLE_ACCELERATION_METERS_PER_SECOND_SQUARED,
+                MAX_REASONABLE_ACCELERATION_METERS_PER_SECOND_SQUARED)
+        val previousSpeed = lastMeasuredSpeedMetersPerSecond
+        val suddenStop = previousSpeed >= SUDDEN_STOP_MIN_SPEED_METERS_PER_SECOND &&
+            speed <= SUDDEN_STOP_MAX_SPEED_METERS_PER_SECOND &&
+            elapsedSeconds <= SUDDEN_STOP_MAX_INTERVAL_SECONDS
+        val accelerating = acceleration >= ACCELERATION_EVENT_THRESHOLD &&
+            speed >= MIN_EVENT_SPEED_METERS_PER_SECOND
+        val moving = (speed >= MOVING_SPEED_METERS_PER_SECOND && accuracy <= 60f) ||
             (distanceMeters >= movementThreshold && calculatedSpeed >= MOVING_SPEED_METERS_PER_SECOND)
 
         if (moving) {
@@ -202,7 +242,7 @@ class LocationTrackingService : Service(), LocationListener {
                 TrackingState.setStatus("Phát hiện di chuyển · cập nhật vị trí nhanh")
             }
         } else if (
-            reliableSpeed < STATIONARY_SPEED_METERS_PER_SECOND &&
+            speed < STATIONARY_SPEED_METERS_PER_SECOND &&
             distanceMeters < movementThreshold
         ) {
             stableFixCount += 1
@@ -219,7 +259,22 @@ class LocationTrackingService : Service(), LocationListener {
             stableFixCount = 0
         }
 
+        val state = when {
+            suddenStop -> "SUDDEN_STOP"
+            !movingMode && speed < STATIONARY_SPEED_METERS_PER_SECOND -> "STOPPED"
+            accelerating -> "ACCELERATING"
+            acceleration <= DECELERATION_EVENT_THRESHOLD && speed >= MIN_EVENT_SPEED_METERS_PER_SECOND -> "DECELERATING"
+            else -> "MOVING"
+        }
+
+        lastMeasuredSpeedMetersPerSecond = speed
         lastObservedLocation = Location(location)
+        return MotionSample(
+            speedMetersPerSecond = speed,
+            accelerationMetersPerSecondSquared = acceleration,
+            state = state,
+            isImportantEvent = suddenStop || accelerating
+        )
     }
 
     private fun refreshLocationUpdates() {
@@ -366,6 +421,15 @@ class LocationTrackingService : Service(), LocationListener {
         private const val MOVING_RECORD_INTERVAL_MILLIS = 15_000L
         private const val STATIONARY_RECORD_INTERVAL_MILLIS = 60_000L
         private const val MOVING_SYNC_INTERVAL_MILLIS = 15_000L
+        private const val MOTION_EVENT_COOLDOWN_MILLIS = 10_000L
+        private const val MAX_REASONABLE_SPEED_METERS_PER_SECOND = 70f
+        private const val MAX_REASONABLE_ACCELERATION_METERS_PER_SECOND_SQUARED = 12f
+        private const val SUDDEN_STOP_MIN_SPEED_METERS_PER_SECOND = 3.5f
+        private const val SUDDEN_STOP_MAX_SPEED_METERS_PER_SECOND = 0.8f
+        private const val SUDDEN_STOP_MAX_INTERVAL_SECONDS = 12f
+        private const val ACCELERATION_EVENT_THRESHOLD = 0.8f
+        private const val DECELERATION_EVENT_THRESHOLD = -0.9f
+        private const val MIN_EVENT_SPEED_METERS_PER_SECOND = 1.5f
         private const val STATIONARY_SYNC_INTERVAL_MILLIS = 60_000L
 
         private const val MOVING_SPEED_METERS_PER_SECOND = 1.0f
