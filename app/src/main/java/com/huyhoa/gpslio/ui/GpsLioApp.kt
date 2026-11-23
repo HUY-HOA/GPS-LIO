@@ -992,12 +992,11 @@ private fun SharesScreen(
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(devices) { device ->
                 val id = device.optString("id")
-                OutlinedButton(
+                FilterChip(
+                    selected = id == selectedDeviceId,
                     onClick = { selectedDeviceId = id },
-                    enabled = id != selectedDeviceId
-                ) {
-                    Text(device.optString("name", "Thiết bị"))
-                }
+                    label = { Text(device.optString("name", "Thiết bị")) }
+                )
             }
         }
         OutlinedTextField(
@@ -1387,12 +1386,11 @@ private fun GroupsScreen(
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(devices) { device ->
                 val id = device.optString("id")
-                OutlinedButton(
+                FilterChip(
+                    selected = id == selectedDeviceId,
                     onClick = { selectedDeviceId = id },
-                    enabled = id != selectedDeviceId
-                ) {
-                    Text(device.optString("name", "Thiết bị"))
-                }
+                    label = { Text(device.optString("name", "Thiết bị")) }
+                )
             }
         }
         OutlinedTextField(
@@ -1542,12 +1540,11 @@ private fun HistoryScreen(
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(devices) { device ->
                 val id = device.optString("id")
-                OutlinedButton(
+                FilterChip(
+                    selected = id == selectedDeviceId,
                     onClick = { onSelectDevice(id) },
-                    enabled = id != selectedDeviceId
-                ) {
-                    Text(device.optString("name", "Thiết bị"))
-                }
+                    label = { Text(device.optString("name", "Thiết bị")) }
+                )
             }
         }
         Text("Các điểm được sắp xếp từ mới đến cũ.", style = MaterialTheme.typography.bodySmall)
