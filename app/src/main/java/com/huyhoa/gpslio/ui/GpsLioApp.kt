@@ -2,6 +2,8 @@ package com.huyhoa.gpslio.ui
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.content.pm.PackageManager
 import android.location.Geocoder
 import android.graphics.BitmapFactory
@@ -58,7 +60,6 @@ import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Sync
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -1387,7 +1388,6 @@ private fun SettingsScreen(
     onSignOut: () -> Unit
 ) {
     var showSettingsMenu by remember { mutableStateOf(false) }
-    var selectedLegalDocument by remember { mutableStateOf<String?>(null) }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -1411,14 +1411,24 @@ private fun SettingsScreen(
                             text = { Text("Điều khoản sử dụng") },
                             onClick = {
                                 showSettingsMenu = false
-                                selectedLegalDocument = "terms"
+                                context.startActivity(
+                                    Intent(
+                                        Intent.ACTION_VIEW,
+                                        Uri.parse("https://gps-lio.gps-lio.workers.dev/terms")
+                                    )
+                                )
                             }
                         )
                         DropdownMenuItem(
                             text = { Text("Quyền riêng tư") },
                             onClick = {
                                 showSettingsMenu = false
-                                selectedLegalDocument = "privacy"
+                                context.startActivity(
+                                    Intent(
+                                        Intent.ACTION_VIEW,
+                                        Uri.parse("https://gps-lio.gps-lio.workers.dev/privacy")
+                                    )
+                                )
                             }
                         )
                         if (isOwner) {
@@ -1522,45 +1532,6 @@ private fun SettingsScreen(
                 }
             }
         }
-    }
-    selectedLegalDocument?.let { document ->
-        val isTerms = document == "terms"
-        AlertDialog(
-            onDismissRequest = { selectedLegalDocument = null },
-            title = {
-                Text(if (isTerms) "Điều khoản sử dụng GPS-LIO" else "Chính sách quyền riêng tư")
-            },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 420.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (isTerms) {
-                        Text("GPS-LIO cung cấp các chức năng bản đồ, quản lý thiết bị, nhóm, chia sẻ vị trí, lịch sử và vùng cảnh báo.")
-                        Text("Bạn chỉ bật theo dõi vị trí khi chủ động sử dụng tính năng và cấp quyền vị trí cần thiết. Bạn chịu trách nhiệm bảo đảm có quyền chia sẻ vị trí hoặc thông tin thiết bị với người nhận.")
-                        Text("Tọa độ và trạng thái thiết bị có thể chậm hoặc không chính xác do điều kiện GPS, kết nối mạng, thiết bị và giới hạn của Android. GPS-LIO không thay thế dịch vụ khẩn cấp hoặc thiết bị định vị chuyên dụng.")
-                        Text("Dịch vụ có thể thay đổi hoặc gián đoạn. Bạn có thể dừng theo dõi hoặc đăng xuất bất cứ lúc nào.")
-                    } else {
-                        Text("Hồ sơ Google: tên hiển thị, địa chỉ Gmail và ảnh đại diện.")
-                        Text("Tài khoản và phiên đăng nhập: vai trò, trạng thái tài khoản, mã phiên đã băm, thời điểm tạo, hoạt động gần nhất và trạng thái thu hồi.")
-                        Text("Thông tin thiết bị: tên, hãng/model, mã nhận diện riêng dạng băm, thời điểm đăng ký và lần kết nối gần nhất.")
-                        Text("Dữ liệu GPS: tọa độ, thời điểm ghi nhận và độ chính xác; chỉ phát sinh khi bạn bật theo dõi và cấp quyền vị trí cần thiết.")
-                        Text("Chia sẻ và nhóm: email người gửi/nhận, quyền chia sẻ, lời mời, tên nhóm và thiết bị trong nhóm.")
-                        Text("Vùng cảnh báo và thông báo: tên vùng, tọa độ, bán kính, trạng thái vào/ra và nội dung/thời điểm thông báo.")
-                        Text("IP kết nối chỉ được dùng làm khóa giới hạn tần suất đăng nhập, không lưu thành trường hồ sơ tài khoản trong D1. Token gốc không được lưu trong D1.")
-                        Text("Dữ liệu được dùng để xác thực, bảo vệ hệ thống, quản lý thiết bị và cung cấp các chức năng GPS-LIO. Không bán dữ liệu cá nhân cho bên quảng cáo.")
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { selectedLegalDocument = null }) {
-                    Text("Đóng")
-                }
-            }
-        )
     }
 }
 
