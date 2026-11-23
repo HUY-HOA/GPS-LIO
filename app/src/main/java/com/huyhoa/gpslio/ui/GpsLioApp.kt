@@ -3,6 +3,7 @@ package com.huyhoa.gpslio.ui
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.location.Geocoder
 import android.graphics.BitmapFactory
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -104,6 +105,7 @@ import kotlinx.coroutines.withContext
 import java.net.URL
 import java.text.DateFormat
 import java.util.Date
+import java.util.Locale
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -797,6 +799,90 @@ private fun LoginScreen(
     }
 }
 
+private object GpsAddressCache {
+    private const val MAX_ENTRIES = 200
+    private val entries = object : LinkedHashMap<String, String>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean =
+            size > MAX_ENTRIES
+    }
+
+    @Synchronized
+    fun get(key: String): String? = entries[key]
+
+    @Synchronized
+    fun put(key: String, value: String) {
+        entries[key] = value
+    }
+}
+
+@Suppress("DEPRECATION")
+private suspend fun gpsReverseGeocode(
+    context: Context,
+    latitude: Double,
+    longitude: Double
+): String? = withContext(Dispatchers.IO) {
+    if (!latitude.isFinite() || !longitude.isFinite() ||
+        latitude !in -90.0..90.0 || longitude !in -180.0..180.0
+    ) {
+        return@withContext null
+    }
+
+    val cacheKey = String.format(Locale.US, "%.5f,%.5f", latitude, longitude)
+    GpsAddressCache.get(cacheKey)?.let { return@withContext it }
+
+    if (!Geocoder.isPresent()) return@withContext null
+
+    try {
+        val address = Geocoder(context, Locale.forLanguageTag("vi-VN"))
+            .getFromLocation(latitude, longitude, 1)
+            ?.firstOrNull()
+            ?: return@withContext null
+
+        val streetParts = listOfNotNull(
+            address.subThoroughfare?.takeIf { it.isNotBlank() }?.let { "Số $it" },
+            address.thoroughfare?.takeIf { it.isNotBlank() },
+            address.subLocality?.takeIf { it.isNotBlank() },
+            address.subAdminArea?.takeIf { it.isNotBlank() },
+            address.locality?.takeIf { it.isNotBlank() },
+            address.adminArea?.takeIf { it.isNotBlank() }
+        ).distinct()
+        val formatted = streetParts.joinToString(", ").ifBlank {
+            address.getAddressLine(0).orEmpty().trim()
+        }
+        formatted.takeIf { it.isNotBlank() }?.also {
+            GpsAddressCache.put(cacheKey, it)
+        }
+    } catch (_: Exception) {
+        null
+    }
+}
+
+@Composable
+private fun GpsAddressLabel(
+    latitude: Double,
+    longitude: Double,
+    style: androidx.compose.ui.text.TextStyle
+) {
+    val context = LocalContext.current
+    var address by remember(latitude, longitude) { mutableStateOf<String?>(null) }
+    var loading by remember(latitude, longitude) { mutableStateOf(true) }
+
+    LaunchedEffect(latitude, longitude) {
+        loading = true
+        address = gpsReverseGeocode(context.applicationContext, latitude, longitude)
+        loading = false
+    }
+
+    Text(
+        text = when {
+            loading -> "Đang xác định địa chỉ..."
+            !address.isNullOrBlank() -> address!!
+            else -> "Chưa xác định được địa chỉ (cần kết nối mạng hoặc dữ liệu bản đồ)"
+        },
+        style = style
+    )
+}
+
 @Composable
 private fun MapScreen(
     mapDarkMode: Boolean,
@@ -847,6 +933,14 @@ private fun MapScreen(
                     )
                 }
                 Text(status, style = MaterialTheme.typography.bodySmall)
+                if (lastFix != null) {
+                    Text("Địa chỉ hiện tại", style = MaterialTheme.typography.labelSmall)
+                    GpsAddressLabel(
+                        latitude = lastFix.latitude,
+                        longitude = lastFix.longitude,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
                 Text(accuracyLabel, style = MaterialTheme.typography.bodySmall)
                 if (lastFix != null) {
                     Text(
@@ -1600,9 +1694,9 @@ private fun HistoryScreen(
                             ).format(Date(point.optLong("captured_at"))),
                             style = MaterialTheme.typography.labelSmall
                         )
-                        Text(
-                            "Vĩ độ " + point.optDouble("latitude") + " · Kinh độ " +
-                                point.optDouble("longitude"),
+                        GpsAddressLabel(
+                            latitude = point.optDouble("latitude"),
+                            longitude = point.optDouble("longitude"),
                             style = MaterialTheme.typography.bodyMedium
                         )
                         Text(
