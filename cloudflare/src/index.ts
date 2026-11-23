@@ -693,6 +693,24 @@ async function handleAdmin(
   if (!url.pathname.startsWith("/admin/")) return null;
   if (user.role !== "OWNER") return failure(request, env, "Chỉ chủ sở hữu được xem mục này", 403);
 
+  if (url.pathname === "/admin/app-update-policy" && request.method === "POST") {
+    const body = await readJson<{ mandatory?: unknown; requiredVersion?: unknown }>(request) || {};
+    const mandatory = body.mandatory === true;
+    const requiredVersion = mandatory ? String(body.requiredVersion || "").trim() : null;
+    if (mandatory && !new RegExp("^\\d+(?:\\.\\d+){1,3}$").test(requiredVersion || "")) {
+      return failure(request, env, "Phiên bản bắt buộc không hợp lệ", 400);
+    }
+    const now = Math.floor(Date.now() / 1000);
+    await env.DB.prepare(
+      "INSERT INTO app_update_policy (id, mandatory, required_version, updated_at, updated_by_user_id) " +
+      "VALUES (1, ?, ?, ?, ?) " +
+      "ON CONFLICT(id) DO UPDATE SET mandatory = excluded.mandatory, " +
+      "required_version = excluded.required_version, updated_at = excluded.updated_at, " +
+      "updated_by_user_id = excluded.updated_by_user_id"
+    ).bind(mandatory ? 1 : 0, requiredVersion, now, user.id).run();
+    return response(request, env, { updated: true, mandatory, requiredVersion, updatedAt: now });
+  }
+
   if (url.pathname === "/admin/users" && request.method === "GET") {
     const result = await env.DB.prepare(
       "SELECT id, email, display_name, picture_url, role, created_at, last_login_at " +
@@ -1592,6 +1610,17 @@ export default {
 
     if (url.pathname === "/health" && request.method === "GET") {
       return response(request, env, { ok: true, service: "gps-lio-api" });
+    }
+
+    if (url.pathname === "/api/app-update-policy" && request.method === "GET") {
+      const row = await env.DB.prepare(
+        "SELECT mandatory, required_version, updated_at FROM app_update_policy WHERE id = 1"
+      ).first<{ mandatory: number; required_version: string | null; updated_at: number }>();
+      return response(request, env, {
+        mandatory: Number(row?.mandatory || 0) === 1,
+        requiredVersion: row?.required_version || null,
+        updatedAt: Number(row?.updated_at || 0)
+      });
     }
 
     if (url.pathname === "/auth/challenge" && request.method === "POST") {
