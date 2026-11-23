@@ -53,7 +53,6 @@ fun LibertyMap(
                         .target(LatLng(20.0, 0.0))
                         .zoom(1.5)
                         .build()
-                    map.setStyle(styleUrl(darkMode))
                 }
             }
         },
@@ -81,13 +80,24 @@ fun LibertyMap(
         val map = mapInstance ?: return@LaunchedEffect
         val point = LatLng(fix.latitude, fix.longitude)
 
-        userMarker?.let { map.removeMarker(it) }
-        userMarker = map.addMarker(
-            MarkerOptions()
-                .position(point)
-                .title("Vị trí thiết bị này")
-                .snippet("Sai số ước tính: " + fix.accuracyMeters + " m")
-        )
+        val markerText = "Sai số ước tính: " + fix.accuracyMeters + " m"
+        val existingMarker = userMarker
+        if (existingMarker == null) {
+            userMarker = map.addMarker(
+                MarkerOptions()
+                    .position(point)
+                    .title("Vị trí thiết bị này")
+                    .snippet(markerText)
+            )
+        } else if (
+            existingMarker.position.latitude != point.latitude ||
+            existingMarker.position.longitude != point.longitude ||
+            existingMarker.snippet != markerText
+        ) {
+            existingMarker.position = point
+            existingMarker.snippet = markerText
+            map.updateMarker(existingMarker)
+        }
 
         if (!firstFixHandled) {
             map.animateCamera(CameraUpdateFactory.newLatLngZoom(point, 16.0))
@@ -98,18 +108,32 @@ fun LibertyMap(
     LaunchedEffect(remotePoints, mapInstance) {
         val map = mapInstance ?: return@LaunchedEffect
         val currentIds = remotePoints.map { it.deviceId }.toSet()
-        remoteMarkers.filterKeys { it !in currentIds }.forEach { (_, marker) ->
+        remoteMarkers.filterKeys { it !in currentIds }.values.forEach { marker ->
             map.removeMarker(marker)
         }
         val nextMarkers = remoteMarkers.filterKeys { it in currentIds }.toMutableMap()
         remotePoints.forEach { point ->
-            nextMarkers[point.deviceId]?.let { map.removeMarker(it) }
-            nextMarkers[point.deviceId] = map.addMarker(
-                MarkerOptions()
-                    .position(LatLng(point.latitude, point.longitude))
-                    .title(point.name)
-                    .snippet("Cập nhật: " + point.capturedAt)
-            )
+            val position = LatLng(point.latitude, point.longitude)
+            val snippet = "Cập nhật: " + point.capturedAt
+            val marker = nextMarkers[point.deviceId]
+            if (marker == null) {
+                nextMarkers[point.deviceId] = map.addMarker(
+                    MarkerOptions()
+                        .position(position)
+                        .title(point.name)
+                        .snippet(snippet)
+                )
+            } else if (
+                marker.position.latitude != position.latitude ||
+                marker.position.longitude != position.longitude ||
+                marker.title != point.name ||
+                marker.snippet != snippet
+            ) {
+                marker.position = position
+                marker.title = point.name
+                marker.snippet = snippet
+                map.updateMarker(marker)
+            }
         }
         remoteMarkers = nextMarkers
     }
@@ -121,7 +145,6 @@ fun LibertyMap(
                 Lifecycle.Event.ON_RESUME -> mapView.onResume()
                 Lifecycle.Event.ON_PAUSE -> mapView.onPause()
                 Lifecycle.Event.ON_STOP -> mapView.onStop()
-                Lifecycle.Event.ON_DESTROY -> mapView.onDestroy()
                 else -> Unit
             }
         }

@@ -945,9 +945,15 @@ private fun DevicesScreen(
                             Spacer(Modifier.width(8.dp))
                             Text(device.optString("name"), style = MaterialTheme.typography.titleMedium)
                         }
-                        Text("Mã: " + device.optString("id"), style = MaterialTheme.typography.bodySmall)
-                        Text("Chủ sở hữu: " + device.optString("owner_user_id"), style = MaterialTheme.typography.bodySmall)
-                        Text("Lần cuối kết nối: " + device.optLong("last_seen_at"), style = MaterialTheme.typography.bodySmall)
+                        Text("Mã thiết bị: " + device.optString("id"), style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            "Model: " + device.optString("device_model").ifBlank { "Android" },
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Text(
+                            "Kết nối gần nhất: " + gpsFormatTimestamp(device.optLong("last_seen_at")),
+                            style = MaterialTheme.typography.bodySmall
+                        )
                     }
                 }
             }

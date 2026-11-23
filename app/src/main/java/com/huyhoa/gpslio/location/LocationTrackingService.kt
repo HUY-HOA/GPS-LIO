@@ -160,7 +160,20 @@ class LocationTrackingService : Service(), LocationListener {
     }
 
     override fun onProviderDisabled(provider: String) {
-        TrackingState.setStatus("Nguồn vị trí đã bị tắt: " + provider)
+        val hasAnyProvider = runCatching {
+            locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER) ||
+                locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+        }.getOrDefault(false)
+
+        if (hasAnyProvider) {
+            TrackingState.setStatus("Một nguồn vị trí đã tắt; GPS-LIO tiếp tục dùng nguồn còn lại")
+        } else {
+            runCatching { locationManager.removeUpdates(this) }
+            TrackingState.setTracking(false)
+            TrackingState.setStatus("Dịch vụ vị trí đã tắt. Bật GPS hoặc mạng định vị để tiếp tục.")
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+        }
     }
 
     override fun onProviderEnabled(provider: String) {
