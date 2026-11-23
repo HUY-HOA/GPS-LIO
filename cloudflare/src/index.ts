@@ -895,12 +895,12 @@ async function handleDevices(
     }>(request);
     if (!body?.name?.trim()) return failure(request, env, "Thiếu tên thiết bị");
 
-    const incomingName = displayName;
+    const incomingName = body.name.trim();
     const incomingModel = body.deviceModel?.trim() || "";
     const looksLikeModelCode = /^[A-Za-z0-9_-]{5,}$/.test(incomingName) &&
       /[A-Za-z]/.test(incomingName) &&
       /[0-9]/.test(incomingName);
-    const manufacturer = incomingModel.split(/\\s+/)[0]
+    const manufacturer = incomingModel.split(/\s+/)[0]
       ?.replace(/^./, (character) => character.toUpperCase()) || "Android";
     const displayName = looksLikeModelCode
       ? "Điện thoại " + manufacturer
