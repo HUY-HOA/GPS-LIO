@@ -4,6 +4,9 @@ run-name: GPS-LIO v0.2.${{ github.run_number }} Release APK
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
 
 permissions:
   contents: write
@@ -132,9 +135,10 @@ jobs:
           path: app/build/outputs/apk/release/GPS-LIO-v*.apk
           if-no-files-found: error
           compression-level: 0
-          retention-days: 30
+          retention-days: 90
 
       - name: Publish GPS-LIO APK to GitHub Releases
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION_NAME: ${{ env.GPS_LIO_VERSION_NAME }}
