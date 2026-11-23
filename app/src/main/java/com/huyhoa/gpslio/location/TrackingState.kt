@@ -8,7 +8,11 @@ data class LocationFix(
     val latitude: Double,
     val longitude: Double,
     val accuracyMeters: Float,
-    val capturedAtMillis: Long
+    val capturedAtMillis: Long,
+    val speedMetersPerSecond: Float = -1f,
+    val altitudeMeters: Double? = null,
+    val accelerationMetersPerSecondSquared: Float = 0f,
+    val motionState: String = "UNKNOWN"
 )
 
 object TrackingState {
