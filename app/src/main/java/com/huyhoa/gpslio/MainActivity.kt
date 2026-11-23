@@ -26,11 +26,5 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         AppUpdateManager.resume(this)
-        AppUpdateManager.startAnnouncementPolling(this)
-    }
-
-    override fun onPause() {
-        AppUpdateManager.stopAnnouncementPolling(this)
-        super.onPause()
     }
 }

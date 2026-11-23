@@ -1414,7 +1414,7 @@ private fun SettingsScreen(
                             onClick = {
                                 showSettingsMenu = false
                                 (context as? android.app.Activity)?.let {
-                                    AppUpdateManager.check(it, forceCheck = true)
+                                    AppUpdateManager.check(it)
                                 }
                             }
                         )
