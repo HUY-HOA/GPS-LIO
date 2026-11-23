@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { createRemoteJWKSet, jwtVerify, SignJWT } from "jose";
+import { createRemoteJWKSet, jwtVerify } from "jose";
 
 interface RateLimitBinding {
   limit(options: { key: string }): Promise<{ success: boolean }>;
@@ -10,7 +10,6 @@ interface Env {
   LIVE_ROOMS: DurableObjectNamespace<LiveRoom>;
   GOOGLE_CLIENT_ID: string;
   OWNER_GOOGLE_SUB?: string;
-  SESSION_SECRET: string;
   ALLOWED_ORIGIN?: string;
   RUNTIME_ENV?: string;
   AUTH_CHALLENGE_LIMITER?: RateLimitBinding;
@@ -187,34 +186,44 @@ function distanceMeters(
 
 async function authenticate(request: Request, env: Env): Promise<AuthUser | null> {
   const header = request.headers.get("authorization") || "";
-  if (!header.startsWith("Bearer ")) return null;
+  const match = header.match(/^Bearer ([A-Za-z0-9_-]{40,100})$/);
+  if (!match) return null;
 
   try {
-    const token = header.slice(7);
-    const verified = await jwtVerify(
-      token,
-      new TextEncoder().encode(env.SESSION_SECRET),
-      { issuer: "gps-lio", audience: "gps-lio-app" }
-    );
-    if (!verified.payload.sub) return null;
+    const now = Math.floor(Date.now() / 1000);
+    const tokenHash = await sha256Hex(match[1]);
+    const user = await env.DB.prepare(
+      "SELECT u.id, u.email, u.display_name, u.role " +
+      "FROM sessions s JOIN users u ON u.id = s.user_id " +
+      "WHERE s.token_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ?"
+    ).bind(tokenHash, now).first<AuthUser>();
+    if (!user) return null;
 
-    return await env.DB.prepare(
-      "SELECT id, email, display_name, role FROM users WHERE id = ?"
-    ).bind(verified.payload.sub).first<AuthUser>();
+    await env.DB.prepare(
+      "UPDATE sessions SET last_seen_at = ? WHERE token_hash = ? AND revoked_at IS NULL"
+    ).bind(now, tokenHash).run();
+    return user;
   } catch {
     return null;
   }
 }
 
 async function issueSession(user: AuthUser, env: Env): Promise<string> {
-  return new SignJWT({ email: user.email, role: user.role })
-    .setProtectedHeader({ alg: "HS256", typ: "JWT" })
-    .setIssuer("gps-lio")
-    .setAudience("gps-lio-app")
-    .setSubject(user.id)
-    .setIssuedAt()
-    .setExpirationTime("7d")
-    .sign(new TextEncoder().encode(env.SESSION_SECRET));
+  const token = randomToken(48);
+  const now = Math.floor(Date.now() / 1000);
+  const expiresAt = now + 7 * 24 * 60 * 60;
+  await env.DB.prepare(
+    "INSERT INTO sessions (id, user_id, token_hash, created_at, expires_at, last_seen_at) " +
+    "VALUES (?, ?, ?, ?, ?, ?)"
+  ).bind(
+    crypto.randomUUID(),
+    user.id,
+    await sha256Hex(token),
+    now,
+    expiresAt,
+    now
+  ).run();
+  return token;
 }
 
 async function createAuthChallenge(
@@ -1460,9 +1469,8 @@ export default {
     }
 
     if (url.pathname === "/auth/google" && request.method === "POST") {
-      if (!env.SESSION_SECRET || env.SESSION_SECRET.length < 32 || !env.GOOGLE_CLIENT_ID ||
-          env.GOOGLE_CLIENT_ID.startsWith("REPLACE_")) {
-        return failure(request, env, "Máy chủ chưa cấu hình Google OAuth hoặc session secret an toàn", 503);
+      if (!env.GOOGLE_CLIENT_ID || env.GOOGLE_CLIENT_ID.startsWith("REPLACE_")) {
+        return failure(request, env, "Máy chủ chưa cấu hình Google OAuth", 503);
       }
       const loginLimit = await enforceRateLimit(
         env.AUTH_LOGIN_LIMITER,
@@ -1483,9 +1491,19 @@ export default {
       });
     }
 
-    if (!env.SESSION_SECRET || env.SESSION_SECRET.length < 32 || !env.GOOGLE_CLIENT_ID ||
-        env.GOOGLE_CLIENT_ID.startsWith("REPLACE_")) {
-      return failure(request, env, "Máy chủ chưa được cấu hình OAuth hoặc session secret an toàn", 503);
+    if (!env.GOOGLE_CLIENT_ID || env.GOOGLE_CLIENT_ID.startsWith("REPLACE_")) {
+      return failure(request, env, "Máy chủ chưa được cấu hình Google OAuth", 503);
+    }
+
+    if (url.pathname === "/auth/logout" && request.method === "POST") {
+      const header = request.headers.get("authorization") || "";
+      const match = header.match(/^Bearer ([A-Za-z0-9_-]{40,100})$/);
+      if (match) {
+        await env.DB.prepare(
+          "UPDATE sessions SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL"
+        ).bind(Math.floor(Date.now() / 1000), await sha256Hex(match[1])).run();
+      }
+      return response(request, env, { loggedOut: true });
     }
 
     const user = await authenticate(request, env);
