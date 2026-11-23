@@ -928,27 +928,36 @@ async function handleDevices(
 
     existing = existing || existingById;
 
-    // A reinstall creates a new local installation ID. Reuse the old record only
-    // when exactly one device matches this account, display name and model.
-    if (!existing && deviceKey && body.deviceModel?.trim()) {
-      const candidates = await env.DB.prepare(
-        "SELECT id, owner_user_id FROM devices " +
-        "WHERE owner_user_id = ? AND name = ? AND device_model = ? " +
-        "ORDER BY last_seen_at DESC LIMIT 2"
-      ).bind(user.id, body.name.trim(), body.deviceModel.trim()).all<{
+    // Resolve a pre-merge installation ID to its canonical device record.
+    // This is exact ID mapping, not a guess based on model/name.
+    const alias = !existing && requestedId
+      ? await env.DB.prepare(
+          "SELECT canonical_device_id, owner_user_id FROM device_aliases " +
+          "WHERE legacy_device_id = ?"
+        ).bind(requestedId).first<{
+          canonical_device_id: string;
+          owner_user_id: string;
+        }>()
+      : null;
+
+    if (alias && alias.owner_user_id !== user.id) {
+      return failure(request, env, "Mã thiết bị cũ không thuộc tài khoản này", 409);
+    }
+
+    if (alias) {
+      const canonical = await env.DB.prepare(
+        "SELECT id, owner_user_id FROM devices WHERE id = ? AND owner_user_id = ?"
+      ).bind(alias.canonical_device_id, user.id).first<{
         id: string;
         owner_user_id: string;
       }>();
-
-      if (candidates.results.length > 1) {
-        return failure(
-          request,
-          env,
-          "Có nhiều thiết bị cùng mẫu. Không thể tự xác định thiết bị cũ một cách an toàn.",
-          409
-        );
+      if (!canonical) {
+        return failure(request, env, "Không tìm thấy thiết bị đã gộp", 409);
       }
-      existing = candidates.results[0] || null;
+      if (existing && existing.id !== canonical.id) {
+        return failure(request, env, "Mã thiết bị cũ và mã nhận diện ổn định không khớp", 409);
+      }
+      existing = canonical;
     }
 
     const id = existing?.id || requestedId;
