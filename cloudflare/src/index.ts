@@ -895,6 +895,17 @@ async function handleDevices(
     }>(request);
     if (!body?.name?.trim()) return failure(request, env, "Thiếu tên thiết bị");
 
+    const incomingName = displayName;
+    const incomingModel = body.deviceModel?.trim() || "";
+    const looksLikeModelCode = /^[A-Za-z0-9_-]{5,}$/.test(incomingName) &&
+      /[A-Za-z]/.test(incomingName) &&
+      /[0-9]/.test(incomingName);
+    const manufacturer = incomingModel.split(/\\s+/)[0]
+      ?.replace(/^./, (character) => character.toUpperCase()) || "Android";
+    const displayName = looksLikeModelCode
+      ? "Điện thoại " + manufacturer
+      : incomingName;
+
     const requestedId = body.id?.trim() || crypto.randomUUID();
     if (requestedId.length > 100) return failure(request, env, "Mã thiết bị quá dài");
 
@@ -968,8 +979,8 @@ async function handleDevices(
         "offline_alert_at = NULL, device_key = CASE WHEN ? = '' THEN device_key ELSE ? END " +
         "WHERE id = ? AND owner_user_id = ?"
       ).bind(
-        body.name.trim(),
-        body.deviceModel || "",
+        displayName,
+        incomingModel,
         now,
         deviceKey,
         deviceKey,
@@ -984,8 +995,8 @@ async function handleDevices(
       ).bind(
         id,
         user.id,
-        body.name.trim(),
-        body.deviceModel || "",
+        displayName,
+        incomingModel,
         now,
         now,
         deviceKey || null
@@ -998,7 +1009,7 @@ async function handleDevices(
         user.id,
         "device_added",
         "Đã thêm thiết bị",
-        body.name.trim() + " đã được thêm vào tài khoản",
+        displayName + " đã được thêm vào tài khoản",
         { deviceId: id }
       );
       const admin = await env.DB.prepare(
@@ -1010,7 +1021,7 @@ async function handleDevices(
           admin.id,
           "new_user_device",
           "Có thiết bị mới",
-          body.name.trim() + " vừa được đăng ký",
+          displayName + " vừa được đăng ký",
           { deviceId: id, ownerUserId: user.id }
         );
       }
