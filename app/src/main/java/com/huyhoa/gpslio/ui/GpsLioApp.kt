@@ -36,7 +36,7 @@ import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.GpsFixed
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Logout
@@ -420,7 +420,7 @@ fun GpsLioApp() {
                                 }
                             }
                             IconButton(onClick = { selectedTab = TAB_ACCOUNT_DATA }) {
-                                Icon(Icons.Outlined.Info, contentDescription = "Thông tin dữ liệu")
+                                Icon(Icons.Outlined.ErrorOutline, contentDescription = "Thông tin dữ liệu")
                             }
                             IconButton(onClick = { selectedTab = TAB_SETTINGS }) {
                                 Icon(Icons.Outlined.Settings, contentDescription = "Cài đặt")
@@ -1100,8 +1100,11 @@ private fun AccountDataScreen(
                     Text("Hồ sơ Google: ảnh đại diện, họ tên và địa chỉ Gmail.", style = MaterialTheme.typography.bodySmall)
                     Text("Quản lý thiết bị: mã thiết bị do ứng dụng tạo, tên thiết bị, model, thời điểm đăng ký và lần kết nối gần nhất.", style = MaterialTheme.typography.bodySmall)
                     Text("Dữ liệu GPS: tọa độ, thời điểm ghi nhận, độ chính xác và tốc độ/độ cao khi thiết bị cung cấp; chỉ phát sinh khi bạn bật theo dõi và cấp quyền vị trí cần thiết.", style = MaterialTheme.typography.bodySmall)
-                    Text("Chia sẻ và vùng cảnh báo: email liên quan đến lời mời chia sẻ, quyền chia sẻ, tên vùng, tọa độ vùng và bán kính.", style = MaterialTheme.typography.bodySmall)
-                    Text("Các dữ liệu này được dùng để đăng nhập, quản lý tài khoản/thiết bị và cung cấp các chức năng GPS-LIO.", style = MaterialTheme.typography.bodySmall)
+                    Text("Chia sẻ và nhóm: email người gửi/nhận, trạng thái và quyền chia sẻ, tên nhóm, lời mời thành viên và thiết bị được xếp vào nhóm.", style = MaterialTheme.typography.bodySmall)
+                    Text("Vùng cảnh báo và thông báo: tên vùng, tọa độ, bán kính, trạng thái vào/ra vùng và nội dung/thời điểm thông báo.", style = MaterialTheme.typography.bodySmall)
+                    Text("Bảo vệ đăng nhập: máy chủ dùng IP kết nối làm khóa giới hạn tần suất đăng nhập; IP không được lưu thành trường hồ sơ tài khoản trong D1.", style = MaterialTheme.typography.bodySmall)
+                    Text("Phiên đăng nhập: máy chủ lưu mã băm token, thời điểm tạo, lần hoạt động gần nhất và trạng thái thu hồi; token gốc không được lưu ở D1.", style = MaterialTheme.typography.bodySmall)
+                    Text("Các dữ liệu này được dùng để đăng nhập, bảo vệ hệ thống, quản lý tài khoản/thiết bị và cung cấp các chức năng GPS-LIO.", style = MaterialTheme.typography.bodySmall)
                     OutlinedButton(
                         onClick = onOpenHistory,
                         modifier = Modifier.fillMaxWidth()
