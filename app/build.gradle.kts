@@ -88,7 +88,7 @@ dependencies {
 
     implementation("androidx.work:work-runtime-ktx:2.12.0")
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
-    implementation("org.maplibre.gl:android-sdk:13.5.4")
+    implementation("org.maplibre.gl:android-sdk:13.7.1")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
