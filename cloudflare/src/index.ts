@@ -27,17 +27,6 @@ interface AuthUser {
   role: "CUSTOMER" | "OWNER";
 }
 
-interface StoredAuthUser {
-  id: string;
-  email: string;
-  display_name: string;
-  role: "user" | "admin";
-}
-
-function normalizeStoredRole(role: StoredAuthUser["role"]): AuthUser["role"] {
-  return role === "admin" ? "OWNER" : "CUSTOMER";
-}
-
 interface AuthChallengeRow {
   id: string;
   nonce_hash: string;
@@ -211,12 +200,9 @@ async function authenticate(request: Request, env: Env): Promise<AuthUser | null
     );
     if (!verified.payload.sub) return null;
 
-    const storedUser = await env.DB.prepare(
+    return await env.DB.prepare(
       "SELECT id, email, display_name, role FROM users WHERE id = ?"
-    ).bind(verified.payload.sub).first<StoredAuthUser>();
-    return storedUser
-      ? { ...storedUser, role: normalizeStoredRole(storedUser.role) }
-      : null;
+    ).bind(verified.payload.sub).first<AuthUser>();
   } catch {
     return null;
   }
@@ -343,12 +329,18 @@ async function googleLogin(
     "";
   const isConfiguredOwner = configuredOwnerSub.length > 0 && googleSub === configuredOwnerSub;
   const existingUser = await env.DB.prepare(
-    "SELECT role FROM users WHERE google_sub = ?"
-  ).bind(googleSub).first<{ role: "user" | "admin" }>();
+    "SELECT id, role FROM users WHERE google_sub = ?"
+  ).bind(googleSub).first<{ id: string; role: "CUSTOMER" | "OWNER" }>();
+  if (isConfiguredOwner && existingUser?.role !== "OWNER") {
+    const existingOwner = await env.DB.prepare(
+      "SELECT id FROM users WHERE role = 'OWNER' LIMIT 1"
+    ).first<{ id: string }>();
+    if (existingOwner && existingOwner.id !== existingUser?.id) {
+      return failure(request, env, "Tài khoản chủ sở hữu đã được cấu hình trước đó", 409);
+    }
+  }
   const role: AuthUser["role"] =
-    isConfiguredOwner || existingUser?.role === "admin" ? "OWNER" : "CUSTOMER";
-  // Keep the existing D1 CHECK constraint intact; normalize legacy storage values at the API boundary.
-  const storedRole: StoredAuthUser["role"] = role === "OWNER" ? "admin" : "user";
+    isConfiguredOwner || existingUser?.role === "OWNER" ? "OWNER" : "CUSTOMER";
 
   await env.DB.prepare(
     "INSERT INTO users (id, google_sub, email, display_name, role, created_at, last_login_at) " +
@@ -360,19 +352,15 @@ async function googleLogin(
     googleSub,
     email,
     displayName,
-    storedRole,
+    role,
     Date.now(),
     Date.now()
   ).run();
 
-  const storedUser = await env.DB.prepare(
+  const user = await env.DB.prepare(
     "SELECT id, email, display_name, role FROM users WHERE google_sub = ?"
-  ).bind(googleSub).first<StoredAuthUser>();
-  if (!storedUser) return failure(request, env, "Không tạo được tài khoản", 500);
-  const user: AuthUser = {
-    ...storedUser,
-    role: normalizeStoredRole(storedUser.role)
-  };
+  ).bind(googleSub).first<AuthUser>();
+  if (!user) return failure(request, env, "Không tạo được tài khoản", 500);
 
   return { user, token: await issueSession(user, env) };
 }
@@ -674,9 +662,8 @@ async function handleAdmin(
 
   if (url.pathname === "/admin/users" && request.method === "GET") {
     const result = await env.DB.prepare(
-      "SELECT id, email, display_name, " +
-      "CASE role WHEN 'admin' THEN 'OWNER' ELSE 'CUSTOMER' END AS role, " +
-      "created_at, last_login_at FROM users ORDER BY created_at DESC LIMIT 500"
+      "SELECT id, email, display_name, role, created_at, last_login_at " +
+      "FROM users ORDER BY created_at DESC LIMIT 500"
     ).all();
     return response(request, env, { users: result.results });
   }
@@ -907,7 +894,7 @@ async function handleDevices(
         { deviceId: id }
       );
       const admin = await env.DB.prepare(
-        "SELECT id FROM users WHERE role = 'admin' ORDER BY last_login_at DESC LIMIT 1"
+        "SELECT id FROM users WHERE role = 'OWNER' ORDER BY last_login_at DESC LIMIT 1"
       ).first<{ id: string }>();
       if (admin && admin.id !== user.id) {
         await notifyUser(

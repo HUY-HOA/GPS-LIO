@@ -10,8 +10,9 @@ Không có Firebase Cloud Messaging hoặc dịch vụ push tương đương. An
 
 - Chuẩn chung của cả ba ứng dụng là secret `OWNER_GOOGLE_SUB`, đối chiếu chính xác Google ID (`sub`); email không được dùng để cấp quyền OWNER.
 - Trong giai đoạn chuyển đổi, Worker còn hỗ trợ đọc `ADMIN_GOOGLE_SUB` cũ làm dự phòng. Chỉ xóa secret cũ sau khi đã thêm `OWNER_GOOGLE_SUB`, triển khai thành công và kiểm tra đăng nhập chủ sở hữu.
-- API và ứng dụng GPS-LIO chỉ sử dụng hai vai trò `OWNER` và `CUSTOMER`, giống COC-LIO. AUTU-LIO giữ thêm các vai trò nghiệp vụ riêng như `DEVELOPER`, `DESIGNER` và `REVIEWER`.
-- D1 GPS-LIO hiện giữ giá trị lưu trữ cũ `admin/user` do ràng buộc CHECK đang được các bảng dữ liệu sử dụng; Worker ánh xạ thành `OWNER/CUSTOMER` trước khi trả về API. Không cần xóa hoặc tạo lại tài khoản, thiết bị, nhóm, lượt chia sẻ hay lịch sử vị trí.
+- Cả ba ứng dụng thống nhất vai trò tài khoản trong D1/API là `OWNER` và `CUSTOMER`.
+- Migration `0005_owner_customer_roles.sql` chuyển `admin` thành `OWNER`, `user` thành `CUSTOMER`, giữ nguyên ID và toàn bộ tài khoản/dữ liệu liên quan, đồng thời khóa hệ thống chỉ có một `OWNER`.
+- Các đường dẫn API và màn hình có chữ `admin` vẫn giữ nguyên vì đó là tên khu vực quản trị, không phải giá trị vai trò. Không xóa tài khoản, thiết bị, nhóm, lượt chia sẻ hay lịch sử vị trí.
 
 ## Thành phần
 
