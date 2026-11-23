@@ -73,21 +73,30 @@ class LocationTrackingService : Service(), LocationListener {
             return
         }
 
-        val notification = buildNotification()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
-        }
-
-        TrackingState.setTracking(true)
-
         try {
-            if (locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+            val gpsEnabled = locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)
+            val networkEnabled = locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+            if (!gpsEnabled && !networkEnabled) {
+                TrackingState.setTracking(false)
+                TrackingState.setStatus("Hãy bật dịch vụ vị trí của điện thoại")
+                stopSelf()
+                return
+            }
+
+            val notification = buildNotification()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+
+            TrackingState.setTracking(true)
+
+            if (gpsEnabled) {
                 locationManager.requestLocationUpdates(
                     LocationManager.GPS_PROVIDER,
                     BASE_INTERVAL_MILLIS,
@@ -97,7 +106,7 @@ class LocationTrackingService : Service(), LocationListener {
                 )
             }
 
-            if (locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
+            if (networkEnabled) {
                 locationManager.requestLocationUpdates(
                     LocationManager.NETWORK_PROVIDER,
                     BASE_INTERVAL_MILLIS,
@@ -105,12 +114,6 @@ class LocationTrackingService : Service(), LocationListener {
                     this,
                     Looper.getMainLooper()
                 )
-            }
-
-            if (!locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER) &&
-                !locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
-            ) {
-                TrackingState.setStatus("Hãy bật dịch vụ vị trí của điện thoại")
             }
         } catch (_: SecurityException) {
             TrackingState.setStatus("Không đủ quyền để lấy vị trí")
@@ -224,7 +227,7 @@ class LocationTrackingService : Service(), LocationListener {
 
         private const val CHANNEL_ID = "gps_lio_tracking"
         private const val NOTIFICATION_ID = 7101
-        private const val BASE_INTERVAL_MILLIS = 10_000L
+        private const val BASE_INTERVAL_MILLIS = 15_000L
         private const val MOVING_INTERVAL_MILLIS = 15_000L
         private const val STATIONARY_INTERVAL_MILLIS = 300_000L
         private const val MOVING_DISTANCE_METERS = 25f
