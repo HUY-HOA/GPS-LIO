@@ -1410,30 +1410,6 @@ private fun SettingsScreen(
                         onDismissRequest = { showSettingsMenu = false }
                     ) {
                         DropdownMenuItem(
-                            text = { Text("Điều khoản sử dụng") },
-                            onClick = {
-                                showSettingsMenu = false
-                                context.startActivity(
-                                    Intent(
-                                        Intent.ACTION_VIEW,
-                                        Uri.parse("https://gps-lio.gps-lio.workers.dev/terms")
-                                    )
-                                )
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Quyền riêng tư") },
-                            onClick = {
-                                showSettingsMenu = false
-                                context.startActivity(
-                                    Intent(
-                                        Intent.ACTION_VIEW,
-                                        Uri.parse("https://gps-lio.gps-lio.workers.dev/privacy")
-                                    )
-                                )
-                            }
-                        )
-                        DropdownMenuItem(
                             text = { Text("Kiểm tra cập nhật") },
                             onClick = {
                                 showSettingsMenu = false
@@ -1471,6 +1447,30 @@ private fun SettingsScreen(
                                 }
                             )
                         }
+                        DropdownMenuItem(
+                            text = { Text("Điều khoản sử dụng") },
+                            onClick = {
+                                showSettingsMenu = false
+                                context.startActivity(
+                                    Intent(
+                                        Intent.ACTION_VIEW,
+                                        Uri.parse("https://gps-lio.gps-lio.workers.dev/terms")
+                                    )
+                                )
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Quyền riêng tư") },
+                            onClick = {
+                                showSettingsMenu = false
+                                context.startActivity(
+                                    Intent(
+                                        Intent.ACTION_VIEW,
+                                        Uri.parse("https://gps-lio.gps-lio.workers.dev/privacy")
+                                    )
+                                )
+                            }
+                        )
                     }
                 }
             }
