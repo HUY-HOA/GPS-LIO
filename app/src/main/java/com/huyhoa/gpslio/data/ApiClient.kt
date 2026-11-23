@@ -66,15 +66,22 @@ object ApiClient {
 
     suspend fun registerCurrentDevice(context: Context): JSONObject =
         withContext(Dispatchers.IO) {
-            request(
+            val body = JSONObject()
+                .put("id", DeviceStore.id(context))
+                .put("name", DeviceStore.displayName())
+                .put("deviceModel", DeviceStore.model())
+            DeviceStore.stableKey(context)?.let { body.put("deviceKey", it) }
+
+            val result = request(
                 context = context,
                 path = "/devices",
                 method = "POST",
-                body = JSONObject()
-                    .put("id", DeviceStore.id(context))
-                    .put("name", DeviceStore.displayName())
-                    .put("deviceModel", DeviceStore.model())
+                body = body
             )
+            result.optString("id")
+                .takeIf { it.isNotBlank() }
+                ?.let { DeviceStore.saveId(context, it) }
+            result
         }
 
     suspend fun devices(context: Context): JSONArray = withContext(Dispatchers.IO) {

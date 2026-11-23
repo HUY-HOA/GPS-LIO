@@ -891,26 +891,97 @@ async function handleDevices(
       id?: string;
       name?: string;
       deviceModel?: string;
+      deviceKey?: string;
     }>(request);
     if (!body?.name?.trim()) return failure(request, env, "Thiếu tên thiết bị");
-    const id = body.id?.trim() || crypto.randomUUID();
-    if (id.length > 100) return failure(request, env, "Mã thiết bị quá dài");
-    const now = Date.now();
 
-    const existing = await env.DB.prepare(
-      "SELECT owner_user_id FROM devices WHERE id = ?"
-    ).bind(id).first<{ owner_user_id: string }>();
+    const requestedId = body.id?.trim() || crypto.randomUUID();
+    if (requestedId.length > 100) return failure(request, env, "Mã thiết bị quá dài");
 
-    if (existing && existing.owner_user_id !== user.id) {
+    const deviceKey = typeof body.deviceKey === "string" ? body.deviceKey.trim() : "";
+    if (deviceKey && !/^[a-f0-9]{64}$/.test(deviceKey)) {
+      return failure(request, env, "Mã nhận diện thiết bị không hợp lệ");
+    }
+
+    const existingById = await env.DB.prepare(
+      "SELECT id, owner_user_id FROM devices WHERE id = ?"
+    ).bind(requestedId).first<{ id: string; owner_user_id: string }>();
+
+    if (existingById && existingById.owner_user_id !== user.id) {
       return failure(request, env, "Mã thiết bị đã thuộc tài khoản khác", 409);
     }
 
-    await env.DB.prepare(
-      "INSERT INTO devices (id, owner_user_id, name, device_model, created_at, last_seen_at) " +
-      "VALUES (?, ?, ?, ?, ?, ?) " +
-      "ON CONFLICT(id) DO UPDATE SET name = excluded.name, " +
-      "device_model = excluded.device_model, last_seen_at = excluded.last_seen_at, offline_alert_at = NULL"
-    ).bind(id, user.id, body.name.trim(), body.deviceModel || "", now, now).run();
+    let existing = deviceKey
+      ? await env.DB.prepare(
+          "SELECT id, owner_user_id FROM devices WHERE owner_user_id = ? AND device_key = ?"
+        ).bind(user.id, deviceKey).first<{ id: string; owner_user_id: string }>()
+      : null;
+
+    if (existing && existingById && existing.id !== existingById.id) {
+      return failure(
+        request,
+        env,
+        "Thiết bị này đã có bản ghi khác. Hãy tải lại danh sách thiết bị và thử lại.",
+        409
+      );
+    }
+
+    existing = existing || existingById;
+
+    // A reinstall creates a new local installation ID. Reuse the old record only
+    // when exactly one device matches this account, display name and model.
+    if (!existing && deviceKey && body.deviceModel?.trim()) {
+      const candidates = await env.DB.prepare(
+        "SELECT id, owner_user_id FROM devices " +
+        "WHERE owner_user_id = ? AND name = ? AND device_model = ? " +
+        "ORDER BY last_seen_at DESC LIMIT 2"
+      ).bind(user.id, body.name.trim(), body.deviceModel.trim()).all<{
+        id: string;
+        owner_user_id: string;
+      }>();
+
+      if (candidates.results.length > 1) {
+        return failure(
+          request,
+          env,
+          "Có nhiều thiết bị cùng mẫu. Không thể tự xác định thiết bị cũ một cách an toàn.",
+          409
+        );
+      }
+      existing = candidates.results[0] || null;
+    }
+
+    const id = existing?.id || requestedId;
+    const now = Date.now();
+    if (existing) {
+      await env.DB.prepare(
+        "UPDATE devices SET name = ?, device_model = ?, last_seen_at = ?, " +
+        "offline_alert_at = NULL, device_key = CASE WHEN ? = '' THEN device_key ELSE ? END " +
+        "WHERE id = ? AND owner_user_id = ?"
+      ).bind(
+        body.name.trim(),
+        body.deviceModel || "",
+        now,
+        deviceKey,
+        deviceKey,
+        id,
+        user.id
+      ).run();
+    } else {
+      await env.DB.prepare(
+        "INSERT INTO devices " +
+        "(id, owner_user_id, name, device_model, created_at, last_seen_at, device_key) " +
+        "VALUES (?, ?, ?, ?, ?, ?, ?)"
+      ).bind(
+        id,
+        user.id,
+        body.name.trim(),
+        body.deviceModel || "",
+        now,
+        now,
+        deviceKey || null
+      ).run();
+    }
 
     if (!existing) {
       await notifyUser(

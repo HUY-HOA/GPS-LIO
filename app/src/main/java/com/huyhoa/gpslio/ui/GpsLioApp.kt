@@ -483,7 +483,6 @@ fun GpsLioApp() {
                                 )
                                 TAB_DEVICES -> DevicesScreen(
                                     devices = devices,
-                                    ownId = DeviceStore.id(context),
                                     pendingCount = LocationQueueDb.get(context).count(loggedUser?.optString("id").orEmpty()),
                                     onRefresh = {
                                         scope.launch {
@@ -911,7 +910,6 @@ private fun MapScreen(
 @Composable
 private fun DevicesScreen(
     devices: List<JSONObject>,
-    ownId: String,
     pendingCount: Int,
     onRefresh: () -> Unit,
     onSync: () -> Unit
@@ -922,7 +920,6 @@ private fun DevicesScreen(
             Spacer(Modifier.width(10.dp))
             Text("Thiết bị đã đăng ký", style = MaterialTheme.typography.titleLarge)
         }
-        Text("Mã thiết bị này: " + ownId, style = MaterialTheme.typography.bodySmall)
         Text("Vị trí đang chờ đồng bộ: " + pendingCount, style = MaterialTheme.typography.bodyMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onRefresh) {
@@ -947,15 +944,13 @@ private fun DevicesScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Outlined.LocationOn, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text(device.optString("name"), style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                device.optString("name").ifBlank { "Thiết bị Android" },
+                                style = MaterialTheme.typography.titleMedium
+                            )
                         }
-                        Text("Mã thiết bị: " + device.optString("id"), style = MaterialTheme.typography.bodySmall)
                         Text(
                             "Tài khoản sở hữu: " + device.optString("owner_email").ifBlank { "Tài khoản của bạn" },
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        Text(
-                            "Model: " + device.optString("device_model").ifBlank { "Android" },
                             style = MaterialTheme.typography.bodySmall
                         )
                         Text(
@@ -1122,7 +1117,7 @@ private fun AccountDataScreen(
                 ) {
                     Text("Dữ liệu hệ thống lưu", style = MaterialTheme.typography.titleMedium)
                     Text("Hồ sơ Google: ảnh đại diện, họ tên và địa chỉ Gmail.", style = MaterialTheme.typography.bodySmall)
-                    Text("Quản lý thiết bị: mã thiết bị do ứng dụng tạo, tên thiết bị, model, thời điểm đăng ký và lần kết nối gần nhất.", style = MaterialTheme.typography.bodySmall)
+                    Text("Quản lý thiết bị: mã nhận diện riêng dạng băm theo ứng dụng, tài khoản và thiết bị; tên thiết bị, model, thời điểm đăng ký và lần kết nối gần nhất. Mã Android gốc không được gửi lên máy chủ.", style = MaterialTheme.typography.bodySmall)
                     Text("Dữ liệu GPS: tọa độ, thời điểm ghi nhận và độ chính xác; chỉ phát sinh khi bạn bật theo dõi và cấp quyền vị trí cần thiết.", style = MaterialTheme.typography.bodySmall)
                     Text("Chia sẻ và nhóm: email người gửi/nhận, trạng thái và quyền chia sẻ, tên nhóm, lời mời thành viên và thiết bị được xếp vào nhóm.", style = MaterialTheme.typography.bodySmall)
                     Text("Vùng cảnh báo và thông báo: tên vùng, tọa độ, bán kính, trạng thái vào/ra vùng và nội dung/thời điểm thông báo.", style = MaterialTheme.typography.bodySmall)
