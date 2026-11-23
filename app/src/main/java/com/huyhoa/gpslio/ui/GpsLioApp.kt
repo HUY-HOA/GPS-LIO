@@ -1805,6 +1805,17 @@ private fun AdminScreen(
                                     gpsFormatTimestamp(user.optLong("last_login_at")),
                                 style = MaterialTheme.typography.labelSmall
                             )
+                            Text(
+                                "Tạo: " + gpsFormatTimestamp(user.optLong("created_at")) +
+                                    " · Lần hoạt động gần nhất: " + gpsFormatTimestamp(user.optLong("last_session_activity_at")),
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                            Text(
+                                "Tổng phiên: " + user.optInt("sign_in_count") +
+                                    " · Phiên chưa thu hồi: " + user.optInt("active_session_count"),
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                            Text("ID: " + user.optString("id"), style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
