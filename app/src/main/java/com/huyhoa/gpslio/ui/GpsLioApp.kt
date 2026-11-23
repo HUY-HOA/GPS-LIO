@@ -816,9 +816,12 @@ private fun LoginScreen(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Spacer(Modifier.height(20.dp))
-        Button(onClick = onLogin, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-            if (busy) CircularProgressIndicator() else Text("Đăng nhập bằng Google")
-        }
+        GoogleSignInButton(
+            onClick = onLogin,
+            enabled = !busy,
+            loading = busy,
+            modifier = Modifier.fillMaxWidth()
+        )
         if (message.isNotBlank()) {
             Spacer(Modifier.height(12.dp))
             Text(message, color = MaterialTheme.colorScheme.error)
