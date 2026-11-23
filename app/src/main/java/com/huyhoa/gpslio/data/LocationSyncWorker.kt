@@ -11,12 +11,12 @@ class LocationSyncWorker(
 
     override fun doWork(): Result {
         return try {
-            val pendingLogoutToken = SessionStore.pendingLogoutToken(applicationContext)
-            if (!pendingLogoutToken.isNullOrBlank()) {
+            val pendingLogoutTokens = SessionStore.pendingLogoutTokens(applicationContext)
+            for (pendingLogoutToken in pendingLogoutTokens) {
                 kotlinx.coroutines.runBlocking {
                     ApiClient.revokeSession(applicationContext, pendingLogoutToken)
                 }
-                SessionStore.clearPendingLogout(applicationContext)
+                SessionStore.clearPendingLogout(applicationContext, pendingLogoutToken)
             }
 
             if (SessionStore.token(applicationContext).isNullOrBlank()) {
