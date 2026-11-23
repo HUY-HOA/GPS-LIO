@@ -405,10 +405,13 @@ async function canAccessDevice(
   const row = await env.DB.prepare(
     "SELECT d.id FROM devices d WHERE d.id = ? AND d.owner_user_id = ? " +
     "UNION " +
+    "SELECT d.id FROM devices d WHERE d.id = ? AND EXISTS (" +
+    "SELECT 1 FROM users viewer WHERE viewer.id = ? AND viewer.role = 'OWNER') " +
+    "UNION " +
     "SELECT s.device_id FROM shares s WHERE s.device_id = ? " +
     "AND s.recipient_user_id = ? AND s.status = 'accepted' AND s." + column + " = 1 " +
     "LIMIT 1"
-  ).bind(deviceId, userId, deviceId, userId).first<{ id: string }>();
+  ).bind(deviceId, userId, deviceId, userId, deviceId, userId).first<{ id: string }>();
   return !!row;
 }
 
@@ -877,14 +880,20 @@ async function handleDevices(
   if (url.pathname === "/devices" && request.method === "GET") {
     const result = await env.DB.prepare(
       "SELECT DISTINCT d.id, d.name, d.device_model, d.owner_user_id, " +
-      "owner.email AS owner_email, d.created_at, d.last_seen_at, " +
-      "CASE WHEN d.owner_user_id = ? THEN 1 ELSE COALESCE(s.can_live, 0) END AS can_live, " +
-      "CASE WHEN d.owner_user_id = ? THEN 1 ELSE COALESCE(s.can_history, 0) END AS can_history " +
+      "owner.email AS owner_email, owner.display_name AS owner_display_name, " +
+      "owner.picture_url AS owner_picture_url, d.created_at, d.last_seen_at, " +
+      "CASE WHEN d.owner_user_id = ? OR ? = 'OWNER' THEN 1 ELSE COALESCE(s.can_live, 0) END AS can_live, " +
+      "CASE WHEN d.owner_user_id = ? OR ? = 'OWNER' THEN 1 ELSE COALESCE(s.can_history, 0) END AS can_history " +
       "FROM devices d JOIN users owner ON owner.id = d.owner_user_id " +
       "LEFT JOIN shares s ON s.device_id = d.id " +
       "AND s.recipient_user_id = ? AND s.status = 'accepted' " +
-      "WHERE d.owner_user_id = ? OR s.id IS NOT NULL ORDER BY d.last_seen_at DESC"
-    ).bind(user.id, user.id, user.id, user.id).all();
+      "WHERE ? = 'OWNER' OR d.owner_user_id = ? OR s.id IS NOT NULL " +
+      "ORDER BY d.last_seen_at DESC"
+    ).bind(
+      user.id, user.role,
+      user.id, user.role,
+      user.id, user.role, user.id
+    ).all();
     return response(request, env, { devices: result.results });
   }
 
@@ -1046,17 +1055,20 @@ async function handleLiveOverview(
 
   const result = await env.DB.prepare(
     "SELECT d.id AS device_id, d.name AS device_name, d.owner_user_id, " +
+    "owner.display_name AS owner_display_name, owner.picture_url AS owner_picture_url, " +
     "l.latitude, l.longitude, l.accuracy_meters, l.captured_at " +
-    "FROM devices d JOIN locations l ON l.device_id = d.id " +
-    "WHERE (d.owner_user_id = ? OR EXISTS (" +
+    "FROM devices d " +
+    "JOIN users owner ON owner.id = d.owner_user_id " +
+    "JOIN locations l ON l.device_id = d.id " +
+    "WHERE (? = 'OWNER' OR d.owner_user_id = ? OR EXISTS (" +
     "SELECT 1 FROM shares s WHERE s.device_id = d.id " +
     "AND s.recipient_user_id = ? AND s.status = 'accepted' AND s.can_live = 1)) " +
     "AND NOT EXISTS (" +
     "SELECT 1 FROM locations newer WHERE newer.device_id = l.device_id " +
     "AND (newer.captured_at > l.captured_at OR " +
     "(newer.captured_at = l.captured_at AND newer.id > l.id))) " +
-    "ORDER BY d.name"
-  ).bind(user.id, user.id).all();
+    "ORDER BY owner.display_name, d.name"
+  ).bind(user.role, user.id, user.id).all();
 
   return response(request, env, { locations: result.results });
 }
