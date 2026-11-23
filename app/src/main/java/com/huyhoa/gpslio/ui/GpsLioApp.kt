@@ -520,8 +520,6 @@ fun GpsLioApp() {
                         }
 
                         if (message.isNotBlank()) {
-
-                        if (message.isNotBlank()) {
                             Text(
                                 message,
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
@@ -962,7 +960,8 @@ private fun GpsAddressLabel(
 private fun CurrentGpsAddressLabel(
     latitude: Double,
     longitude: Double,
-    style: androidx.compose.ui.text.TextStyle
+    style: androidx.compose.ui.text.TextStyle,
+    modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     var address by remember { mutableStateOf<String?>(null) }
@@ -1005,6 +1004,7 @@ private fun CurrentGpsAddressLabel(
     }
 
     Text(
+        modifier = modifier,
         text = when {
             loading -> "Đang xác định địa chỉ..."
             !address.isNullOrBlank() -> address!!
@@ -1096,7 +1096,8 @@ private fun MapScreen(
                         CurrentGpsAddressLabel(
                             latitude = lastFix.latitude,
                             longitude = lastFix.longitude,
-                            style = MaterialTheme.typography.labelSmall
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.weight(1f)
                         )
                     } else {
                         Text(
@@ -1170,8 +1171,6 @@ private fun MapScreen(
     }
 }
 
-@Composable
-private fun DevicesScreen(
 @Composable
 private fun DevicesScreen(
     devices: List<JSONObject>,
@@ -2191,8 +2190,6 @@ private fun HistoryScreen(
     }
 }
 
-@Composable
-private fun GeofenceScreen(
 @Composable
 private fun GeofenceScreen(
     fences: List<JSONObject>,
