@@ -92,6 +92,7 @@ import com.huyhoa.gpslio.auth.GoogleSignInHelper
 import com.huyhoa.gpslio.data.ApiClient
 import com.huyhoa.gpslio.data.DeviceStore
 import com.huyhoa.gpslio.data.LocationQueueDb
+import com.huyhoa.gpslio.data.LiveLocationSocket
 import com.huyhoa.gpslio.data.SessionStore
 import com.huyhoa.gpslio.data.SyncScheduler
 import com.huyhoa.gpslio.location.LocationTrackingService
@@ -231,28 +232,65 @@ fun GpsLioApp() {
             when (selectedTab) {
                 TAB_MAP -> {
                     lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                        while (true) {
-                            try {
-                                val list = ApiClient.liveLocations(context).toObjectList()
-                                livePoints = list.mapNotNull { item ->
-                                    val deviceId = item.optString("device_id")
-                                    if (deviceId.isBlank() || deviceId == DeviceStore.id(context)) {
-                                        null
-                                    } else {
-                                        RemoteMapPoint(
-                                            deviceId = deviceId,
-                                            name = item.optString("device_name", "Thiết bị"),
-                                            latitude = item.optDouble("latitude"),
-                                            longitude = item.optDouble("longitude"),
-                                            accuracyMeters = item.optDouble("accuracy_meters", -1.0),
-                                            capturedAt = item.optLong("captured_at")
-                                        )
+                        val liveSockets = mutableMapOf<String, LiveLocationSocket>()
+                        try {
+                            while (true) {
+                                try {
+                                    // A small REST refresh discovers newly shared devices and
+                                    // reconciles revoked shares. Coordinates then arrive by WebSocket.
+                                    val list = ApiClient.liveLocations(context).toObjectList()
+                                    val currentPoints = list.mapNotNull { item ->
+                                        val deviceId = item.optString("device_id")
+                                        if (deviceId.isBlank() || deviceId == DeviceStore.id(context)) {
+                                            null
+                                        } else {
+                                            RemoteMapPoint(
+                                                deviceId = deviceId,
+                                                name = item.optString("device_name", "Thiết bị"),
+                                                latitude = item.optDouble("latitude"),
+                                                longitude = item.optDouble("longitude"),
+                                                accuracyMeters = item.optDouble("accuracy_meters", -1.0),
+                                                capturedAt = item.optLong("captured_at")
+                                            )
+                                        }
                                     }
+                                    livePoints = currentPoints
+
+                                    val currentIds = currentPoints.map { it.deviceId }.toSet()
+                                    liveSockets.keys.filter { it !in currentIds }.forEach { removedId ->
+                                        liveSockets.remove(removedId)?.close()
+                                    }
+
+                                    currentPoints.forEach { point ->
+                                        if (liveSockets.containsKey(point.deviceId)) return@forEach
+                                        val socket = LiveLocationSocket(
+                                            context = context.applicationContext,
+                                            deviceId = point.deviceId
+                                        ) { payload ->
+                                            val update = RemoteMapPoint(
+                                                deviceId = point.deviceId,
+                                                name = point.name,
+                                                latitude = payload.optDouble("latitude"),
+                                                longitude = payload.optDouble("longitude"),
+                                                accuracyMeters = payload.optDouble("accuracyMeters", -1.0),
+                                                capturedAt = payload.optLong("capturedAt")
+                                            )
+                                            scope.launch(Dispatchers.Main.immediate) {
+                                                livePoints = livePoints
+                                                    .filterNot { it.deviceId == update.deviceId } + update
+                                            }
+                                        }
+                                        liveSockets[point.deviceId] = socket
+                                        socket.connect()
+                                    }
+                                } catch (error: Exception) {
+                                    message = gpsVietnameseError(error, "Chưa tải được vị trí các thiết bị")
                                 }
-                            } catch (error: Exception) {
-                                message = gpsVietnameseError(error, "Chưa tải được vị trí các thiết bị")
+                                delay(60_000)
                             }
-                            delay(30_000)
+                        } finally {
+                            liveSockets.values.forEach { it.close() }
+                            liveSockets.clear()
                         }
                     }
                 }
