@@ -13,6 +13,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -310,7 +312,14 @@ fun GpsLioApp() {
         )
     ) {
         Surface(modifier = Modifier.fillMaxSize(), color = Color.Black) {
-            if (loggedUser == null) {
+            // Draw the black background edge-to-edge, but keep all interactive content
+            // inside the safe area (status bar, display cutout/notch and navigation bar).
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+            ) {
+                if (loggedUser == null) {
                 LoginScreen(
                     busy = busy,
                     message = message,
@@ -345,6 +354,7 @@ fun GpsLioApp() {
             } else {
                 Scaffold(
                     containerColor = Color.Black,
+                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
                     bottomBar = {
                         NavigationBar(containerColor = Color.Black) {
                             val tabs = listOf(
@@ -750,6 +760,7 @@ fun GpsLioApp() {
                             }
                         }
                     }
+                }
                 }
             }
         }
