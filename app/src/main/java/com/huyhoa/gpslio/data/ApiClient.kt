@@ -10,22 +10,47 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 object ApiClient {
-    suspend fun loginGoogle(context: Context, idToken: String): JSONObject =
+    suspend fun createAuthChallenge(context: Context): JSONObject =
         withContext(Dispatchers.IO) {
             val result = request(
                 context = context,
-                path = "/auth/google",
+                path = "/auth/challenge",
                 method = "POST",
                 token = null,
-                body = JSONObject().put("idToken", idToken)
+                body = JSONObject()
             )
-            SessionStore.save(
-                context,
-                result.getString("token"),
-                result.getJSONObject("user")
-            )
-            result.getJSONObject("user")
+            if (result.optString("challengeId").isBlank() || result.optString("nonce").isBlank()) {
+                throw IllegalStateException("Máy chủ không trả về thử thách đăng nhập hợp lệ")
+            }
+            result
         }
+
+    suspend fun loginGoogle(
+        context: Context,
+        idToken: String,
+        challengeId: String,
+        nonce: String
+    ): JSONObject = withContext(Dispatchers.IO) {
+        require(idToken.isNotBlank() && challengeId.isNotBlank() && nonce.isNotBlank()) {
+            "Thiếu thông tin xác minh đăng nhập"
+        }
+        val result = request(
+            context = context,
+            path = "/auth/google",
+            method = "POST",
+            token = null,
+            body = JSONObject()
+                .put("idToken", idToken)
+                .put("challengeId", challengeId)
+                .put("nonce", nonce)
+        )
+        SessionStore.save(
+            context,
+            result.getString("token"),
+            result.getJSONObject("user")
+        )
+        result.getJSONObject("user")
+    }
 
     suspend fun registerCurrentDevice(context: Context): JSONObject =
         withContext(Dispatchers.IO) {
