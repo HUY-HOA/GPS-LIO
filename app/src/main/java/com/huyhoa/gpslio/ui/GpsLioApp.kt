@@ -908,6 +908,32 @@ private fun GpsAddressLabel(
     style: androidx.compose.ui.text.TextStyle
 ) {
     val context = LocalContext.current
+    var address by remember(latitude, longitude) { mutableStateOf<String?>(null) }
+    var loading by remember(latitude, longitude) { mutableStateOf(true) }
+
+    LaunchedEffect(latitude, longitude) {
+        loading = true
+        address = gpsReverseGeocode(context.applicationContext, latitude, longitude)
+        loading = false
+    }
+
+    Text(
+        text = when {
+            loading -> "Đang xác định địa chỉ..."
+            !address.isNullOrBlank() -> address!!
+            else -> "Chưa xác định được địa chỉ (cần kết nối mạng hoặc dữ liệu bản đồ)"
+        },
+        style = style
+    )
+}
+
+@Composable
+private fun CurrentGpsAddressLabel(
+    latitude: Double,
+    longitude: Double,
+    style: androidx.compose.ui.text.TextStyle
+) {
+    val context = LocalContext.current
     var address by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(true) }
     var lastLookupLocation by remember { mutableStateOf<Pair<Double, Double>?>(null) }
@@ -1009,7 +1035,7 @@ private fun MapScreen(
                 Text(status, style = MaterialTheme.typography.bodySmall)
                 if (lastFix != null) {
                     Text("Địa chỉ hiện tại", style = MaterialTheme.typography.labelSmall)
-                    GpsAddressLabel(
+                    CurrentGpsAddressLabel(
                         latitude = lastFix.latitude,
                         longitude = lastFix.longitude,
                         style = MaterialTheme.typography.bodyMedium
