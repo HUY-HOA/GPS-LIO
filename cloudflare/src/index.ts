@@ -13,6 +13,7 @@ interface Env {
   SESSION_SECRET: string;
   ALLOWED_ORIGIN?: string;
   RUNTIME_ENV?: string;
+  AUTH_CHALLENGE_LIMITER?: RateLimitBinding;
   AUTH_LOGIN_LIMITER?: RateLimitBinding;
   USER_API_LIMITER?: RateLimitBinding;
 }
@@ -22,6 +23,13 @@ interface AuthUser {
   email: string;
   display_name: string;
   role: "user" | "admin";
+}
+
+interface AuthChallengeRow {
+  id: string;
+  nonce_hash: string;
+  expires_at: number;
+  consumed_at: number | null;
 }
 
 interface DeviceRow {
@@ -102,6 +110,23 @@ function response(
 
 function failure(request: Request, env: Env, message: string, status = 400) {
   return response(request, env, { error: message }, status);
+}
+
+function base64UrlEncode(bytes: Uint8Array): string {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+}
+
+function randomToken(size = 32): string {
+  const bytes = new Uint8Array(size);
+  crypto.getRandomValues(bytes);
+  return base64UrlEncode(bytes);
+}
+
+async function sha256Hex(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
 const MAX_REQUEST_BODY_BYTES = 256 * 1024;
@@ -192,64 +217,141 @@ async function issueSession(user: AuthUser, env: Env): Promise<string> {
     .sign(new TextEncoder().encode(env.SESSION_SECRET));
 }
 
+async function createAuthChallenge(
+  request: Request,
+  env: Env
+): Promise<Response> {
+  if (!env.GOOGLE_CLIENT_ID || env.GOOGLE_CLIENT_ID.startsWith("REPLACE_")) {
+    return failure(request, env, "Google OAuth chưa được cấu hình trên máy chủ", 503);
+  }
+
+  const rateLimit = await enforceRateLimit(
+    env.AUTH_CHALLENGE_LIMITER,
+    "ip:" + (request.headers.get("CF-Connecting-IP") || "unknown"),
+    env
+  );
+  if (rateLimit === "unavailable") {
+    return failure(request, env, "Bộ giới hạn yêu cầu đăng nhập chưa sẵn sàng", 503);
+  }
+  if (rateLimit === "blocked") {
+    return failure(request, env, "Quá nhiều yêu cầu đăng nhập. Vui lòng thử lại sau.", 429);
+  }
+
+  const id = crypto.randomUUID();
+  const nonce = randomToken(32);
+  const now = Math.floor(Date.now() / 1000);
+  await env.DB.prepare(
+    "INSERT INTO auth_challenges (id, nonce_hash, expires_at, created_at) VALUES (?, ?, ?, ?)"
+  ).bind(id, await sha256Hex(nonce), now + 300, now).run();
+
+  await env.DB.prepare(
+    "DELETE FROM auth_challenges WHERE expires_at <= ? OR consumed_at IS NOT NULL"
+  ).bind(now - 300).run();
+
+  return response(request, env, {
+    challengeId: id,
+    nonce,
+    expiresInSeconds: 300
+  });
+}
+
 async function googleLogin(
   request: Request,
   env: Env
 ): Promise<{ user: AuthUser; token: string } | Response> {
-  const body = await readJson<{ idToken?: string }>(request);
-  if (!body?.idToken) return failure(request, env, "Thiếu Google ID token", 400);
+  const body = await readJson<{
+    idToken?: string;
+    challengeId?: string;
+    nonce?: string;
+  }>(request);
+  if (
+    typeof body?.idToken !== "string" ||
+    body.idToken.length > 16000 ||
+    typeof body.challengeId !== "string" ||
+    body.challengeId.length > 80 ||
+    typeof body.nonce !== "string" ||
+    body.nonce.length < 20 ||
+    body.nonce.length > 200
+  ) {
+    return failure(request, env, "Thiếu hoặc sai thông tin xác minh đăng nhập", 400);
+  }
 
+  const now = Math.floor(Date.now() / 1000);
+  const challenge = await env.DB.prepare(
+    "SELECT id, nonce_hash, expires_at, consumed_at FROM auth_challenges WHERE id = ?"
+  ).bind(body.challengeId).first<AuthChallengeRow>();
+  if (!challenge || challenge.consumed_at !== null || challenge.expires_at <= now) {
+    return failure(request, env, "Yêu cầu đăng nhập đã hết hạn hoặc đã được sử dụng", 401);
+  }
+
+  if (await sha256Hex(body.nonce) !== challenge.nonce_hash) {
+    return failure(request, env, "Mã xác thực đăng nhập không hợp lệ", 401);
+  }
+
+  let payload: Awaited<ReturnType<typeof jwtVerify>>["payload"];
   try {
     const verified = await jwtVerify(body.idToken, GOOGLE_JWKS, {
       issuer: ["accounts.google.com", "https://accounts.google.com"],
       audience: env.GOOGLE_CLIENT_ID
     });
-
-    const payload = verified.payload;
-    const email = typeof payload.email === "string" ? payload.email.toLowerCase() : "";
-    const googleSub = typeof payload.sub === "string" ? payload.sub : "";
-    const emailVerified = payload.email_verified === true || payload.email_verified === "true";
-
-    if (!email || !googleSub || !emailVerified) {
-      return failure(request, env, "Tài khoản Google chưa xác minh email", 401);
-    }
-
-    const now = Date.now();
-    const displayName = typeof payload.name === "string" ? payload.name : email;
-    const configuredAdminSub = typeof env.ADMIN_GOOGLE_SUB === "string"
-      ? env.ADMIN_GOOGLE_SUB.trim()
-      : "";
-    const isConfiguredAdmin = configuredAdminSub.length > 0 && googleSub === configuredAdminSub;
-    const existingUser = await env.DB.prepare(
-      "SELECT role FROM users WHERE google_sub = ?"
-    ).bind(googleSub).first<{ role: "user" | "admin" }>();
-    const role = isConfiguredAdmin || existingUser?.role === "admin" ? "admin" : "user";
-
-    await env.DB.prepare(
-      "INSERT INTO users (id, google_sub, email, display_name, role, created_at, last_login_at) " +
-      "VALUES (?, ?, ?, ?, ?, ?, ?) " +
-      "ON CONFLICT(google_sub) DO UPDATE SET email = excluded.email, " +
-      "display_name = excluded.display_name, role = excluded.role, last_login_at = excluded.last_login_at"
-    ).bind(
-      crypto.randomUUID(),
-      googleSub,
-      email,
-      displayName,
-      role,
-      now,
-      now
-    ).run();
-
-    const user = await env.DB.prepare(
-      "SELECT id, email, display_name, role FROM users WHERE google_sub = ?"
-    ).bind(googleSub).first<AuthUser>();
-
-    if (!user) return failure(request, env, "Không tạo được tài khoản", 500);
-
-    return { user, token: await issueSession(user, env) };
+    payload = verified.payload;
   } catch {
     return failure(request, env, "Google ID token không hợp lệ hoặc đã hết hạn", 401);
   }
+
+  if (typeof payload.nonce !== "string" || payload.nonce !== body.nonce) {
+    return failure(request, env, "Google ID token không khớp với yêu cầu đăng nhập hiện tại", 401);
+  }
+
+  const email = typeof payload.email === "string" ? payload.email.toLowerCase() : "";
+  const googleSub = typeof payload.sub === "string" ? payload.sub : "";
+  const emailVerified = payload.email_verified === true || payload.email_verified === "true";
+  if (!email || !googleSub || !emailVerified) {
+    return failure(request, env, "Tài khoản Google chưa xác minh email", 401);
+  }
+
+  // Atomically consume the challenge only after the Google token is fully verified.
+  // Concurrent/replayed requests can consume this challenge only once.
+  const consumed = await env.DB.prepare(
+    "UPDATE auth_challenges SET consumed_at = ? " +
+    "WHERE id = ? AND nonce_hash = ? AND consumed_at IS NULL AND expires_at > ?"
+  ).bind(now, challenge.id, challenge.nonce_hash, now).run();
+  if (consumed.meta.changes !== 1) {
+    return failure(request, env, "Yêu cầu đăng nhập này đã được sử dụng", 409);
+  }
+
+  const displayName = typeof payload.name === "string" ? payload.name : email;
+  const configuredAdminSub = typeof env.ADMIN_GOOGLE_SUB === "string"
+    ? env.ADMIN_GOOGLE_SUB.trim()
+    : "";
+  const isConfiguredAdmin = configuredAdminSub.length > 0 && googleSub === configuredAdminSub;
+  const existingUser = await env.DB.prepare(
+    "SELECT role FROM users WHERE google_sub = ?"
+  ).bind(googleSub).first<{ role: "user" | "admin" }>();
+  const role = isConfiguredAdmin || existingUser?.role === "admin" ? "admin" : "user";
+
+  await env.DB.prepare(
+    "INSERT INTO users (id, google_sub, email, display_name, role, created_at, last_login_at) " +
+    "VALUES (?, ?, ?, ?, ?, ?, ?) " +
+    "ON CONFLICT(google_sub) DO UPDATE SET email = excluded.email, " +
+    "display_name = excluded.display_name, role = excluded.role, last_login_at = excluded.last_login_at"
+  ).bind(
+    crypto.randomUUID(),
+    googleSub,
+    email,
+    displayName,
+    role,
+    Date.now(),
+    Date.now()
+  ).run();
+
+  const user = await env.DB.prepare(
+    "SELECT id, email, display_name, role FROM users WHERE google_sub = ?"
+  ).bind(googleSub).first<AuthUser>();
+
+  if (!user) return failure(request, env, "Không tạo được tài khoản", 500);
+
+  return { user, token: await issueSession(user, env) };
 }
 
 async function canAccessDevice(
@@ -1339,6 +1441,13 @@ export default {
 
     if (url.pathname === "/health" && request.method === "GET") {
       return response(request, env, { ok: true, service: "gps-lio-api" });
+    }
+
+    if (url.pathname === "/auth/challenge" && request.method === "POST") {
+      if (!env.GOOGLE_CLIENT_ID || env.GOOGLE_CLIENT_ID.startsWith("REPLACE_")) {
+        return failure(request, env, "Máy chủ chưa cấu hình Google OAuth an toàn", 503);
+      }
+      return createAuthChallenge(request, env);
     }
 
     if (url.pathname === "/auth/google" && request.method === "POST") {
