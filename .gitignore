@@ -1,11 +1,41 @@
+# Android / Gradle build output
 *.iml
 .gradle/
 .idea/
 local.properties
 .DS_Store
-/build
-/app/build
+/build/
+/app/build/
+**/build/
+**/node_modules/
+coverage/
+*.log
+
+# Signing keys, certificates and encoded credentials
 *.jks
 *.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+*.base64
+*.asc
+*.gpg
+*.mobileprovision
+service-account*.json
+*-service-account*.json
+firebase-adminsdk*.json
+client_secret*.json
+
+# Local environment and Cloudflare Wrangler state
 .env
+.env.*
+!.env.example
 .dev.vars
+.dev.vars.*
+.wrangler/
+.wrangler-dry-run/
+cloudflare/.wrangler-dry-run/
+.firebase/
+firebase-debug.log
+firebase-debug.*.log
