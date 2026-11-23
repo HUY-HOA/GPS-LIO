@@ -46,6 +46,10 @@ class LocationQueueDb private constructor(context: Context) :
             .put("latitude", fix.latitude)
             .put("longitude", fix.longitude)
             .put("accuracyMeters", fix.accuracyMeters)
+            .put("speedMetersPerSecond", fix.speedMetersPerSecond.takeIf { it >= 0f })
+            .put("altitudeMeters", fix.altitudeMeters)
+            .put("accelerationMetersPerSecondSquared", fix.accelerationMetersPerSecondSquared)
+            .put("motionState", fix.motionState)
             .put("capturedAt", fix.capturedAtMillis)
 
         val encryptedPayload = runCatching {
