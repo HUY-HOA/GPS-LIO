@@ -132,22 +132,6 @@ class LocationTrackingService : Service(), LocationListener {
         val now = System.currentTimeMillis()
         updateMotionMode(location, now)
 
-        val previous = lastAcceptedLocation
-        val distanceFromLastAccepted = previous?.distanceTo(location) ?: Float.MAX_VALUE
-        val minimumDistance = if (movingMode) MOVING_RECORD_DISTANCE_METERS else STATIONARY_RECORD_DISTANCE_METERS
-        val maximumInterval = if (movingMode) MOVING_RECORD_INTERVAL_MILLIS else STATIONARY_RECORD_INTERVAL_MILLIS
-
-        // Ignore tiny GPS drift while stationary, but still save a heartbeat location periodically.
-        if (previous != null &&
-            distanceFromLastAccepted < minimumDistance &&
-            now - lastAcceptedAtMillis < maximumInterval
-        ) {
-            return
-        }
-
-        lastAcceptedLocation = Location(location)
-        lastAcceptedAtMillis = now
-
         val fix = LocationFix(
             id = UUID.randomUUID().toString(),
             latitude = location.latitude,
@@ -155,11 +139,33 @@ class LocationTrackingService : Service(), LocationListener {
             accuracyMeters = if (location.hasAccuracy()) location.accuracy else -1f,
             capturedAtMillis = location.time
         )
+        // Refresh this phone's marker from each good fix, independently of upload batching.
         TrackingState.updateLocation(fix)
-        LocationQueueDb.get(this).enqueue(fix)
         GeofenceMonitor.check(this, fix)
 
-        // Batch network uploads while moving; stationary devices sync less often.
+        val previous = lastAcceptedLocation
+        val distanceFromLastAccepted = previous?.distanceTo(location) ?: Float.MAX_VALUE
+        val minimumDistance = if (movingMode) MOVING_RECORD_DISTANCE_METERS else STATIONARY_RECORD_DISTANCE_METERS
+        val maximumInterval = if (movingMode) MOVING_RECORD_INTERVAL_MILLIS else STATIONARY_RECORD_INTERVAL_MILLIS
+        val elapsedSinceRecord = now - lastAcceptedAtMillis
+
+        // A hard minimum gap caps database writes even when a vehicle is moving quickly.
+        if (previous != null && elapsedSinceRecord < MINIMUM_RECORD_GAP_MILLIS) {
+            return
+        }
+        // Drop stationary GPS drift; keep one heartbeat location periodically.
+        if (previous != null &&
+            distanceFromLastAccepted < minimumDistance &&
+            elapsedSinceRecord < maximumInterval
+        ) {
+            return
+        }
+
+        lastAcceptedLocation = Location(location)
+        lastAcceptedAtMillis = now
+        LocationQueueDb.get(this).enqueue(fix)
+
+        // Upload one compact batch at a time; no per-fix HTTP request.
         SyncScheduler.enqueue(
             this,
             if (movingMode) MOVING_SYNC_INTERVAL_MILLIS else STATIONARY_SYNC_INTERVAL_MILLIS
@@ -356,6 +362,7 @@ class LocationTrackingService : Service(), LocationListener {
 
         private const val MOVING_RECORD_DISTANCE_METERS = 8f
         private const val STATIONARY_RECORD_DISTANCE_METERS = 25f
+        private const val MINIMUM_RECORD_GAP_MILLIS = 10_000L
         private const val MOVING_RECORD_INTERVAL_MILLIS = 15_000L
         private const val STATIONARY_RECORD_INTERVAL_MILLIS = 60_000L
         private const val MOVING_SYNC_INTERVAL_MILLIS = 10_000L
