@@ -23,16 +23,35 @@ object GeofenceMonitor {
         STATE_PREFIX + DeviceStore.id(context) + "_" + fenceId
 
     fun cache(context: Context, fences: JSONArray) {
+        val encrypted = runCatching {
+            SessionStore.encryptQueuePayload(fences.toString())
+        }.getOrNull() ?: return
+
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
-            .putString(cacheKey(context), fences.toString())
+            .putString(cacheKey(context), encrypted)
             .apply()
     }
 
     fun cached(context: Context): JSONArray {
-        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(cacheKey(context), null) ?: return JSONArray()
-        return runCatching { JSONArray(raw) }.getOrElse { JSONArray() }
+        val preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val key = cacheKey(context)
+        val stored = preferences.getString(key, null) ?: return JSONArray()
+
+        val isLegacyPlaintext = stored.trimStart().startsWith("[")
+        val decoded = if (isLegacyPlaintext) {
+            stored
+        } else {
+            runCatching { SessionStore.decryptQueuePayload(stored) }.getOrNull()
+                ?: return JSONArray()
+        }
+
+        val result = runCatching { JSONArray(decoded) }.getOrElse { JSONArray() }
+        if (isLegacyPlaintext && result.length() > 0) {
+            // Upgrade existing cache without deleting or changing its geofence records.
+            cache(context, result)
+        }
+        return result
     }
 
     fun check(context: Context, fix: LocationFix) {
