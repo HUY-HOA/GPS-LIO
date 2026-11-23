@@ -6,5 +6,7 @@ data class RemoteMapPoint(
     val latitude: Double,
     val longitude: Double,
     val accuracyMeters: Double,
-    val capturedAt: Long
+    val capturedAt: Long,
+    val ownerName: String = name,
+    val pictureUrl: String = ""
 )
