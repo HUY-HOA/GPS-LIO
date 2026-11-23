@@ -1,4 +1,5 @@
 # Build request: publish the updated GPS-LIO updater-enabled release APK.
+# Owner-requested build confirmation: 2026-11-24.
 name: GPS-LIO Android APK
 
 run-name: GPS-LIO v0.2.${{ github.run_number }} Release APK
