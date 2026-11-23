@@ -57,6 +57,8 @@ interface LocationInput {
   accuracyMeters?: number | null;
   speedMetersPerSecond?: number | null;
   altitudeMeters?: number | null;
+  accelerationMetersPerSecondSquared?: number | null;
+  motionState?: string | null;
   capturedAt: number;
 }
 
@@ -1091,8 +1093,8 @@ async function handleLocationRoutes(
       statements.push(
         env.DB.prepare(
           "INSERT OR IGNORE INTO locations " +
-          "(id, device_id, latitude, longitude, accuracy_meters, speed_meters_per_second, altitude_meters, captured_at, received_at) " +
-          "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+          "(id, device_id, latitude, longitude, accuracy_meters, speed_meters_per_second, altitude_meters, acceleration_meters_per_second_squared, motion_state, captured_at, received_at) " +
+          "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
         ).bind(
           item.id,
           deviceId,
@@ -1101,6 +1103,10 @@ async function handleLocationRoutes(
           item.accuracyMeters ?? null,
           item.speedMetersPerSecond ?? null,
           item.altitudeMeters ?? null,
+          item.accelerationMetersPerSecondSquared ?? null,
+          typeof item.motionState === "string" && /^[A-Z_]{2,24}$/.test(item.motionState)
+            ? item.motionState
+            : "UNKNOWN",
           Math.trunc(item.capturedAt),
           now
         )
@@ -1185,7 +1191,7 @@ async function handleLocationRoutes(
     const result = beforeId
       ? await env.DB.prepare(
           "SELECT id, latitude, longitude, accuracy_meters, speed_meters_per_second, " +
-          "altitude_meters, captured_at FROM locations " +
+          "altitude_meters, acceleration_meters_per_second_squared, motion_state, captured_at FROM locations " +
           "WHERE device_id = ? AND (captured_at < ? OR (captured_at = ? AND id < ?)) " +
           "ORDER BY captured_at DESC, id DESC LIMIT ?"
         ).bind(deviceId, before, before, beforeId, limit + 1).all()
