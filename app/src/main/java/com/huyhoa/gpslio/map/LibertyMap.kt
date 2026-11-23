@@ -112,14 +112,13 @@ fun LibertyMap(
 
     val remoteAvatarUrls = remotePoints.map { it.pictureUrl }.filter { it.isNotBlank() }.toSet()
     LaunchedEffect(remoteAvatarUrls) {
-        val missing = remoteAvatarUrls.filter {
-            it !in remoteAvatarBitmaps && MarkerAvatarCache.get(it) == null
-        }
+        val retained = remoteAvatarBitmaps.filterKeys { it in remoteAvatarUrls }
         val loaded = mutableMapOf<String, Bitmap>()
-        missing.forEach { url ->
-            loadGoogleAvatarBitmap(url)?.let { loaded[url] = it }
+        remoteAvatarUrls.forEach { url ->
+            val bitmap = retained[url] ?: MarkerAvatarCache.get(url) ?: loadGoogleAvatarBitmap(url)
+            if (bitmap != null) loaded[url] = bitmap
         }
-        if (loaded.isNotEmpty()) remoteAvatarBitmaps = remoteAvatarBitmaps + loaded
+        remoteAvatarBitmaps = loaded
     }
 
     LaunchedEffect(recenterRequest, lastFix, mapInstance) {
