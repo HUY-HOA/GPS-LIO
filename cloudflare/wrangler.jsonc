@@ -11,6 +11,14 @@
   },
   "ratelimits": [
     {
+      "name": "AUTH_CHALLENGE_LIMITER",
+      "namespace_id": "62003",
+      "simple": {
+        "limit": 90,
+        "period": 60
+      }
+    },
+    {
       "name": "AUTH_LOGIN_LIMITER",
       "namespace_id": "62001",
       "simple": {
