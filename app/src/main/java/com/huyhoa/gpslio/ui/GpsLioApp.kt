@@ -1471,6 +1471,7 @@ private fun SettingsScreen(
                 }
             }
         }
+        }
         item {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
