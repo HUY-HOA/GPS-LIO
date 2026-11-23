@@ -235,7 +235,7 @@ fun GpsLioApp() {
         } else if (coarseGranted) {
             message = "Bạn đang chỉ cho phép vị trí gần đúng. Hãy bật “Sử dụng vị trí chính xác” trong phần quyền vị trí rồi thử lại."
         } else {
-            message = "Bạn chưa cấp quyền vị trí chính xác. GPS-LIO chưa bắt đầu theo dõi."
+            message = "Bạn chưa cấp quyền vị trí chính xác. Chưa thể bắt đầu theo dõi."
         }
     }
 
