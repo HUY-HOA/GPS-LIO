@@ -4,6 +4,9 @@ run-name: GPS-LIO v0.2.${{ github.run_number }} Release APK
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
 
 permissions:
   contents: write
@@ -14,6 +17,7 @@ concurrency:
 
 jobs:
   release-apk:
+    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'BUILD APK'
     name: Build GPS-LIO Release APK
     runs-on: ubuntu-latest
     timeout-minutes: 45
