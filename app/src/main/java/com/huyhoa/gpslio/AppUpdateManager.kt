@@ -76,7 +76,7 @@ object AppUpdateManager {
             if (!isNewerVersion(currentVersion(context), version)) return@Thread
             val notes = manifest.optString("releaseNotes").trim().take(900)
             val sha = manifest.optString("sha256").takeIf { it.matches(Regex("(?i)^[a-f0-9]{64}$")) }
-            val policyUrl = context.getString(R.string.api_base_url).trim().trimEnd('/') + "/app-update-policy"
+            val policyUrl = context.getString(R.string.api_base_url).trim().trimEnd('/') + "/api/app-update-policy"
             val policy = try {
                 val policyConnection = URL(policyUrl).openConnection() as HttpURLConnection
                 try {
@@ -189,6 +189,11 @@ object AppUpdateManager {
                         "Đã tắt yêu cầu cập nhật bắt buộc."
                     }
                     Toast.makeText(activity, message, Toast.LENGTH_LONG).show()
+                    if (enabled && !activity.isFinishing && !activity.isDestroyed) {
+                        // Re-check immediately so the owner is also gated when running an older build.
+                        lastForcedCheckAtMs = 0L
+                        check(activity, forceCheck = true)
+                    }
                 }
             } catch (error: Exception) {
                 handler.post {
