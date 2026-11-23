@@ -16,6 +16,7 @@ object SessionStore {
     private const val KEY_ALIAS = "gps_lio_session_key"
     private const val TOKEN_KEY = "encrypted_token"
     private const val USER_KEY = "encrypted_user"
+    private const val PENDING_LOGOUT_KEY = "encrypted_pending_logout_token"
 
     fun save(context: Context, token: String, user: JSONObject) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -37,10 +38,34 @@ object SessionStore {
         return runCatching { JSONObject(decrypt(encrypted)) }.getOrNull()
     }
 
+    fun queuePendingLogout(context: Context, token: String): Boolean {
+        if (token.isBlank()) return false
+        return runCatching {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putString(PENDING_LOGOUT_KEY, encrypt(token))
+                .commit()
+        }.getOrDefault(false)
+    }
+
+    fun pendingLogoutToken(context: Context): String? {
+        val encrypted = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(PENDING_LOGOUT_KEY, null) ?: return null
+        return runCatching { decrypt(encrypted) }.getOrNull()
+    }
+
+    fun clearPendingLogout(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .remove(PENDING_LOGOUT_KEY)
+            .apply()
+    }
+
     fun clear(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
-            .clear()
+            .remove(TOKEN_KEY)
+            .remove(USER_KEY)
             .apply()
     }
 
