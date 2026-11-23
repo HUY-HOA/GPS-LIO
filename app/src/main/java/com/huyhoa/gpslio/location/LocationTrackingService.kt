@@ -31,6 +31,10 @@ class LocationTrackingService : Service(), LocationListener {
     private lateinit var locationManager: LocationManager
     private var lastAcceptedLocation: Location? = null
     private var lastAcceptedAtMillis: Long = 0L
+    private var lastObservedLocation: Location? = null
+    private var lastMotionAtMillis: Long = 0L
+    private var stableFixCount: Int = 0
+    private var movingMode: Boolean = true
     private var locationThread: HandlerThread? = null
     private var locationLooper: Looper? = null
 
@@ -105,27 +109,14 @@ class LocationTrackingService : Service(), LocationListener {
                 startForeground(NOTIFICATION_ID, notification)
             }
 
+            lastAcceptedLocation = null
+            lastAcceptedAtMillis = 0L
+            lastObservedLocation = null
+            lastMotionAtMillis = System.currentTimeMillis()
+            stableFixCount = 0
+            movingMode = true
             TrackingState.setTracking(true)
-
-            if (gpsEnabled) {
-                locationManager.requestLocationUpdates(
-                    LocationManager.GPS_PROVIDER,
-                    BASE_INTERVAL_MILLIS,
-                    0f,
-                    this,
-                    locationLooper ?: Looper.getMainLooper()
-                )
-            }
-
-            if (networkEnabled) {
-                locationManager.requestLocationUpdates(
-                    LocationManager.NETWORK_PROVIDER,
-                    BASE_INTERVAL_MILLIS,
-                    0f,
-                    this,
-                    locationLooper ?: Looper.getMainLooper()
-                )
-            }
+            requestLocationUpdatesForMode(gpsEnabled, networkEnabled)
         } catch (_: SecurityException) {
             TrackingState.setStatus("Không đủ quyền để lấy vị trí")
             stopTracking()
@@ -138,31 +129,125 @@ class LocationTrackingService : Service(), LocationListener {
     override fun onLocationChanged(location: Location) {
         if (location.hasAccuracy() && location.accuracy > MAX_ACCEPTED_ACCURACY_METERS) return
 
-        val previous = lastAcceptedLocation
-        val distanceMeters = previous?.distanceTo(location) ?: Float.MAX_VALUE
-        val moving = (location.hasSpeed() && location.speed > MOVING_SPEED_METERS_PER_SECOND) ||
-            distanceMeters >= MOVING_DISTANCE_METERS
-        val minimumInterval = if (moving) MOVING_INTERVAL_MILLIS else STATIONARY_INTERVAL_MILLIS
         val now = System.currentTimeMillis()
+        updateMotionMode(location, now)
 
-        if (lastAcceptedAtMillis > 0L && now - lastAcceptedAtMillis < minimumInterval) {
-            if (!moving || distanceMeters < MOVING_DISTANCE_METERS) return
+        val previous = lastAcceptedLocation
+        val distanceFromLastAccepted = previous?.distanceTo(location) ?: Float.MAX_VALUE
+        val minimumDistance = if (movingMode) MOVING_RECORD_DISTANCE_METERS else STATIONARY_RECORD_DISTANCE_METERS
+        val maximumInterval = if (movingMode) MOVING_RECORD_INTERVAL_MILLIS else STATIONARY_RECORD_INTERVAL_MILLIS
+
+        // Ignore tiny GPS drift while stationary, but still save a heartbeat location periodically.
+        if (previous != null &&
+            distanceFromLastAccepted < minimumDistance &&
+            now - lastAcceptedAtMillis < maximumInterval
+        ) {
+            return
         }
 
         lastAcceptedLocation = Location(location)
         lastAcceptedAtMillis = now
 
         val fix = LocationFix(
-                id = UUID.randomUUID().toString(),
-                latitude = location.latitude,
-                longitude = location.longitude,
-                accuracyMeters = if (location.hasAccuracy()) location.accuracy else -1f,
-                capturedAtMillis = location.time
-            )
+            id = UUID.randomUUID().toString(),
+            latitude = location.latitude,
+            longitude = location.longitude,
+            accuracyMeters = if (location.hasAccuracy()) location.accuracy else -1f,
+            capturedAtMillis = location.time
+        )
         TrackingState.updateLocation(fix)
         LocationQueueDb.get(this).enqueue(fix)
         GeofenceMonitor.check(this, fix)
-        SyncScheduler.enqueue(this)
+
+        // Batch network uploads while moving; stationary devices sync less often.
+        SyncScheduler.enqueue(
+            this,
+            if (movingMode) MOVING_SYNC_INTERVAL_MILLIS else STATIONARY_SYNC_INTERVAL_MILLIS
+        )
+    }
+
+    private fun updateMotionMode(location: Location, now: Long) {
+        val previous = lastObservedLocation
+        if (previous == null) {
+            lastObservedLocation = Location(location)
+            return
+        }
+
+        val elapsedMillis = (location.time - previous.time).coerceAtLeast(1_000L)
+        val distanceMeters = previous.distanceTo(location)
+        val accuracy = maxOf(
+            if (location.hasAccuracy()) location.accuracy else 20f,
+            if (previous.hasAccuracy()) previous.accuracy else 20f
+        )
+        val movementThreshold = (accuracy * 0.5f).coerceIn(12f, 45f)
+        val reportedSpeed = if (location.hasSpeed()) location.speed else 0f
+        val calculatedSpeed = distanceMeters / (elapsedMillis / 1_000f)
+        val reliableSpeed = maxOf(reportedSpeed, calculatedSpeed)
+
+        val moving = (reportedSpeed >= MOVING_SPEED_METERS_PER_SECOND && accuracy <= 50f) ||
+            (distanceMeters >= movementThreshold && calculatedSpeed >= MOVING_SPEED_METERS_PER_SECOND)
+
+        if (moving) {
+            lastMotionAtMillis = now
+            stableFixCount = 0
+            if (!movingMode) {
+                movingMode = true
+                refreshLocationUpdates()
+                TrackingState.setStatus("Phát hiện di chuyển · cập nhật vị trí nhanh")
+            }
+        } else if (
+            reliableSpeed < STATIONARY_SPEED_METERS_PER_SECOND &&
+            distanceMeters < movementThreshold
+        ) {
+            stableFixCount += 1
+            if (
+                movingMode &&
+                stableFixCount >= STATIONARY_FIXES_TO_SLOW &&
+                now - lastMotionAtMillis >= STATIONARY_CONFIRM_MILLIS
+            ) {
+                movingMode = false
+                refreshLocationUpdates()
+                TrackingState.setStatus("Đang đứng yên · giảm tần suất để tiết kiệm pin")
+            }
+        } else {
+            stableFixCount = 0
+        }
+
+        lastObservedLocation = Location(location)
+    }
+
+    private fun refreshLocationUpdates() {
+        val gpsEnabled = runCatching {
+            locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)
+        }.getOrDefault(false)
+        val networkEnabled = runCatching {
+            locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+        }.getOrDefault(false)
+        requestLocationUpdatesForMode(gpsEnabled, networkEnabled)
+    }
+
+    private fun requestLocationUpdatesForMode(gpsEnabled: Boolean, networkEnabled: Boolean) {
+        locationManager.removeUpdates(this)
+        val looper = locationLooper ?: Looper.getMainLooper()
+
+        if (gpsEnabled) {
+            locationManager.requestLocationUpdates(
+                LocationManager.GPS_PROVIDER,
+                if (movingMode) MOVING_GPS_INTERVAL_MILLIS else STATIONARY_GPS_INTERVAL_MILLIS,
+                0f,
+                this,
+                looper
+            )
+        }
+        if (networkEnabled) {
+            locationManager.requestLocationUpdates(
+                LocationManager.NETWORK_PROVIDER,
+                if (movingMode) MOVING_NETWORK_INTERVAL_MILLIS else STATIONARY_NETWORK_INTERVAL_MILLIS,
+                0f,
+                this,
+                looper
+            )
+        }
     }
 
     override fun onProviderDisabled(provider: String) {
@@ -172,6 +257,7 @@ class LocationTrackingService : Service(), LocationListener {
         }.getOrDefault(false)
 
         if (hasAnyProvider) {
+            refreshLocationUpdates()
             TrackingState.setStatus("Một nguồn vị trí đã tắt; GPS-LIO tiếp tục dùng nguồn còn lại")
         } else {
             runCatching { locationManager.removeUpdates(this) }
@@ -183,6 +269,7 @@ class LocationTrackingService : Service(), LocationListener {
     }
 
     override fun onProviderEnabled(provider: String) {
+        refreshLocationUpdates()
         TrackingState.setStatus("Nguồn vị trí đã bật: " + provider)
     }
 
@@ -191,6 +278,8 @@ class LocationTrackingService : Service(), LocationListener {
 
     private fun stopTracking() {
         runCatching { locationManager.removeUpdates(this) }
+        // Flush any last encrypted points when the user stops tracking.
+        runCatching { SyncScheduler.enqueue(this) }
         releaseLocationThread()
         TrackingState.setTracking(false)
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -259,11 +348,23 @@ class LocationTrackingService : Service(), LocationListener {
 
         private const val CHANNEL_ID = "gps_lio_tracking"
         private const val NOTIFICATION_ID = 7101
-        private const val BASE_INTERVAL_MILLIS = 15_000L
-        private const val MOVING_INTERVAL_MILLIS = 15_000L
-        private const val STATIONARY_INTERVAL_MILLIS = 300_000L
-        private const val MOVING_DISTANCE_METERS = 25f
-        private const val MOVING_SPEED_METERS_PER_SECOND = 1.2f
+        // Fast GPS while moving; slower GPS/network fixes while stationary.
+        private const val MOVING_GPS_INTERVAL_MILLIS = 5_000L
+        private const val MOVING_NETWORK_INTERVAL_MILLIS = 15_000L
+        private const val STATIONARY_GPS_INTERVAL_MILLIS = 60_000L
+        private const val STATIONARY_NETWORK_INTERVAL_MILLIS = 30_000L
+
+        private const val MOVING_RECORD_DISTANCE_METERS = 8f
+        private const val STATIONARY_RECORD_DISTANCE_METERS = 25f
+        private const val MOVING_RECORD_INTERVAL_MILLIS = 15_000L
+        private const val STATIONARY_RECORD_INTERVAL_MILLIS = 60_000L
+        private const val MOVING_SYNC_INTERVAL_MILLIS = 10_000L
+        private const val STATIONARY_SYNC_INTERVAL_MILLIS = 60_000L
+
+        private const val MOVING_SPEED_METERS_PER_SECOND = 1.0f
+        private const val STATIONARY_SPEED_METERS_PER_SECOND = 0.55f
+        private const val STATIONARY_FIXES_TO_SLOW = 4
+        private const val STATIONARY_CONFIRM_MILLIS = 20_000L
         private const val MAX_ACCEPTED_ACCURACY_METERS = 120f
 
         fun start(context: Context) {
