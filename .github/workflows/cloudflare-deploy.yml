@@ -43,6 +43,22 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
+      - name: Deploy GPS-LIO public website
+        run: npx wrangler deploy --config wrangler.site.jsonc
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Verify deployed public legal pages
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --retry 5 --retry-delay 3 --retry-all-errors \
+            https://gps-lio.gps-lio.workers.dev/terms \
+            | grep -qi "Nghiên cứu, phát triển và kiểm thử bảo mật"
+          curl --fail --silent --show-error --retry 5 --retry-delay 3 --retry-all-errors \
+            https://gps-lio.gps-lio.workers.dev/privacy \
+            | grep -qi "Nghiên cứu, chẩn đoán và sửa lỗi bảo mật"
+
       - name: Verify deployed Worker health endpoint
         run: |
           set -euo pipefail
