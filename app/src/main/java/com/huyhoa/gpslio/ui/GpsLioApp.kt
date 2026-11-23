@@ -1420,20 +1420,11 @@ private fun SettingsScreen(
                         )
                         if (isOwner) {
                             DropdownMenuItem(
-                                text = { Text("Yêu cầu cập nhật bắt buộc") },
+                                text = { Text("Thông báo cập nhật") },
                                 onClick = {
                                     showSettingsMenu = false
                                     (context as? android.app.Activity)?.let {
-                                        AppUpdateManager.setMandatoryUpdate(it, SessionStore.token(context), true)
-                                    }
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Tắt yêu cầu cập nhật bắt buộc") },
-                                onClick = {
-                                    showSettingsMenu = false
-                                    (context as? android.app.Activity)?.let {
-                                        AppUpdateManager.setMandatoryUpdate(it, SessionStore.token(context), false)
+                                        AppUpdateManager.announceUpdate(it, SessionStore.token(context))
                                     }
                                 }
                             )
