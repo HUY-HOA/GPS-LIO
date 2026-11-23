@@ -1044,6 +1044,9 @@ private fun AccountDataScreen(
     devices: List<JSONObject>,
     onOpenHistory: () -> Unit
 ) {
+    val accountDevices = devices.filter {
+        it.optString("owner_user_id") == user.optString("id")
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -1111,14 +1114,14 @@ private fun AccountDataScreen(
             }
         }
         item {
-            Text("Thiết bị đã ghi nhận: " + devices.size, style = MaterialTheme.typography.titleMedium)
+            Text("Thiết bị thuộc tài khoản: " + accountDevices.size, style = MaterialTheme.typography.titleMedium)
         }
-        if (devices.isEmpty()) {
+        if (accountDevices.isEmpty()) {
             item {
                 Text("Chưa có thiết bị nào được đăng ký.", style = MaterialTheme.typography.bodySmall)
             }
         }
-        items(devices) { device ->
+        items(accountDevices) { device ->
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     Modifier.padding(12.dp),
