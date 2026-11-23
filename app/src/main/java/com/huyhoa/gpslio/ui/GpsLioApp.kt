@@ -1171,7 +1171,7 @@ private fun MapScreen(
 
         Surface(
             modifier = Modifier
-                .align(Alignment.BottomEnd)
+                .align(Alignment.BottomCenter)
                 .padding(8.dp),
             color = Color(0xE6161616),
             shape = CircleShape,
