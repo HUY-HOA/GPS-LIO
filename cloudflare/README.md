@@ -9,7 +9,7 @@ Không có Firebase Cloud Messaging hoặc dịch vụ push tương đương. An
 ## Phân quyền chủ sở hữu theo Google ID
 
 - Chuẩn chung của cả ba ứng dụng là secret `OWNER_GOOGLE_SUB`, đối chiếu chính xác Google ID (`sub`); email không được dùng để cấp quyền OWNER.
-- Trong giai đoạn chuyển đổi, Worker còn hỗ trợ đọc `ADMIN_GOOGLE_SUB` cũ làm dự phòng. Chỉ xóa secret cũ sau khi đã thêm `OWNER_GOOGLE_SUB`, triển khai thành công và kiểm tra đăng nhập chủ sở hữu.
+- Worker chỉ đọc secret `OWNER_GOOGLE_SUB`; không còn hỗ trợ bí danh hoặc secret `ADMIN_GOOGLE_SUB`.
 - Cả ba ứng dụng thống nhất vai trò tài khoản trong D1/API là `OWNER` và `CUSTOMER`.
 - Migration `0005_owner_customer_roles.sql` chuyển `admin` thành `OWNER`, `user` thành `CUSTOMER`, giữ nguyên ID và toàn bộ tài khoản/dữ liệu liên quan, đồng thời khóa hệ thống chỉ có một `OWNER`.
 - Các đường dẫn API và màn hình có chữ `admin` vẫn giữ nguyên vì đó là tên khu vực quản trị, không phải giá trị vai trò. Không xóa tài khoản, thiết bị, nhóm, lượt chia sẻ hay lịch sử vị trí.
