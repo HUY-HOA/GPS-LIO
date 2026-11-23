@@ -141,7 +141,6 @@ class LocationTrackingService : Service(), LocationListener {
         )
         // Refresh this phone's marker from each good fix, independently of upload batching.
         TrackingState.updateLocation(fix)
-        GeofenceMonitor.check(this, fix)
 
         val previous = lastAcceptedLocation
         val distanceFromLastAccepted = previous?.distanceTo(location) ?: Float.MAX_VALUE
@@ -164,6 +163,7 @@ class LocationTrackingService : Service(), LocationListener {
         lastAcceptedLocation = Location(location)
         lastAcceptedAtMillis = now
         LocationQueueDb.get(this).enqueue(fix)
+        GeofenceMonitor.check(this, fix)
 
         // Upload one compact batch at a time; no per-fix HTTP request.
         SyncScheduler.enqueue(
