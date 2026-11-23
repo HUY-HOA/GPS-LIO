@@ -2,12 +2,9 @@ package com.huyhoa.gpslio.ui
 
 import android.Manifest
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
-import android.net.Uri
 import android.os.Build
-import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -482,14 +479,7 @@ fun GpsLioApp() {
                                         }
                                         locationPermissionLauncher.launch(permissions.toTypedArray())
                                     },
-                                    onStop = { LocationTrackingService.stop(context) },
-                                    onBackgroundPermission = {
-                                        val intent = Intent(
-                                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                            Uri.parse("package:" + context.packageName)
-                                        )
-                                        context.startActivity(intent)
-                                    }
+                                    onStop = { LocationTrackingService.stop(context) }
                                 )
                                 TAB_DEVICES -> DevicesScreen(
                                     devices = devices,
@@ -816,8 +806,7 @@ private fun MapScreen(
     remotePoints: List<RemoteMapPoint>,
     status: String,
     onStart: () -> Unit,
-    onStop: () -> Unit,
-    onBackgroundPermission: () -> Unit
+    onStop: () -> Unit
 ) {
     var recenterRequest by remember { mutableStateOf(0) }
     val accuracyLabel = when {
@@ -828,6 +817,55 @@ private fun MapScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
+        // Current location and tracking information sits above the map.
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+        ) {
+            Column(modifier = Modifier.padding(14.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            if (tracking) Icons.Outlined.GpsFixed else Icons.Outlined.LocationOn,
+                            contentDescription = null
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            if (tracking) "Đang theo dõi" else "Theo dõi đang tắt",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                    }
+                    Text(
+                        if (tracking) "ĐANG BẬT" else "ĐANG TẮT",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (tracking) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Text(status, style = MaterialTheme.typography.bodySmall)
+                Text(accuracyLabel, style = MaterialTheme.typography.bodySmall)
+                if (lastFix != null) {
+                    Text(
+                        "Sai số khoảng " + lastFix.accuracyMeters.toInt() + " m",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                Text(
+                    "Thiết bị khác đang hiển thị: " + remotePoints.size,
+                    style = MaterialTheme.typography.labelSmall
+                )
+                Text(
+                    "Bản đồ OpenFreeMap · © OpenStreetMap",
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
+        }
+
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             LibertyMap(
                 darkMode = mapDarkMode,
@@ -836,64 +874,23 @@ private fun MapScreen(
                 recenterRequest = recenterRequest,
                 modifier = Modifier.fillMaxSize()
             )
+        }
 
-            OutlinedButton(
+        // Recenter control is a compact icon-only button below the map.
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.End
+        ) {
+            IconButton(
                 onClick = { recenterRequest += 1 },
-                enabled = lastFix != null,
-                modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
+                enabled = lastFix != null
             ) {
-                Icon(Icons.Outlined.MyLocation, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("Về vị trí của tôi")
-            }
-
-            Card(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .padding(12.dp)
-            ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                if (tracking) Icons.Outlined.GpsFixed else Icons.Outlined.LocationOn,
-                                contentDescription = null
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                if (tracking) "Đang theo dõi" else "Theo dõi đang tắt",
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                        }
-                        Text(
-                            if (tracking) "ĐANG BẬT" else "ĐANG TẮT",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (tracking) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Text(status, style = MaterialTheme.typography.bodySmall)
-                    Text(accuracyLabel, style = MaterialTheme.typography.bodySmall)
-                    if (lastFix != null) {
-                        Text(
-                            "Sai số khoảng " + lastFix.accuracyMeters.toInt() + " m",
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                    Text(
-                        "Thiết bị khác đang hiển thị: " + remotePoints.size,
-                        style = MaterialTheme.typography.labelSmall
-                    )
-                    Text(
-                        "Bản đồ OpenFreeMap · © OpenStreetMap",
-                        style = MaterialTheme.typography.labelSmall
-                    )
-                }
+                Icon(
+                    Icons.Outlined.MyLocation,
+                    contentDescription = "Tìm vị trí hiện tại"
+                )
             }
         }
 
@@ -907,17 +904,6 @@ private fun MapScreen(
             )
             Spacer(Modifier.width(8.dp))
             Text(if (tracking) "Dừng theo dõi vị trí" else "Bắt đầu theo dõi vị trí")
-        }
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !tracking) {
-            TextButton(
-                onClick = onBackgroundPermission,
-                modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)
-            ) {
-                Icon(Icons.Outlined.Settings, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
-                Text("Kiểm tra quyền vị trí nền")
-            }
         }
     }
 }
