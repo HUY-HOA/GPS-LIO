@@ -1,14 +1,26 @@
-name: GPS-LIO Release APK
+name: GPS-LIO Android APK
+
+run-name: GPS-LIO v0.2.${{ github.run_number }} Release APK
 
 on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: gps-lio-apk-build
+  cancel-in-progress: false
 
 jobs:
   release-apk:
+    name: Build GPS-LIO Release APK
     runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GPS_LIO_VERSION_CODE: ${{ github.run_number }}
+      GPS_LIO_VERSION_NAME: 0.2.${{ github.run_number }}
+
     steps:
       - name: Checkout source
         uses: actions/checkout@v5
@@ -69,17 +81,73 @@ jobs:
           keytool -list -keystore "$KEYSTORE_PATH" -storepass "$GPS_LIO_KEYSTORE_PASSWORD" -alias "$GPS_LIO_KEY_ALIAS" >/dev/null
           echo "GPS_LIO_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
 
+      - name: Write build summary
+        run: |
+          {
+            echo "## GPS-LIO APK build"
+            printf -- '- App version: `GPS-LIO v%s`\n' "$GPS_LIO_VERSION_NAME"
+            printf -- '- Android versionCode: `%s`\n' "$GPS_LIO_VERSION_CODE"
+            printf -- '- APK filename: `GPS-LIO-v%s.apk`\n' "$GPS_LIO_VERSION_NAME"
+            echo "- Output: release APK signed with the configured app signing key."
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Build signed release APK
         env:
           GPS_LIO_KEYSTORE_PASSWORD: ${{ secrets.AILIO_KEYSTORE_PASSWORD }}
           GPS_LIO_KEY_ALIAS: ${{ secrets.AILIO_KEY_ALIAS }}
           GPS_LIO_KEY_PASSWORD: ${{ secrets.AILIO_KEY_PASSWORD }}
-        run: gradle --no-daemon :app:assembleRelease
+        run: gradle --no-daemon --build-cache --parallel --console=plain :app:assembleRelease
 
-      - name: Upload signed APK
+      - name: Name GPS-LIO APK with version
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK_DIR="app/build/outputs/apk/release"
+          shopt -s nullglob
+          apks=("$APK_DIR"/*.apk)
+          if [[ "${#apks[@]}" -ne 1 ]]; then
+            echo "::error::Expected exactly one release APK, found ${#apks[@]}."
+            exit 1
+          fi
+          mv "${apks[0]}" "$APK_DIR/GPS-LIO-v${GPS_LIO_VERSION_NAME}.apk"
+
+      - name: Verify APK signature and output
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK_PATH="app/build/outputs/apk/release/GPS-LIO-v${GPS_LIO_VERSION_NAME}.apk"
+          test -s "$APK_PATH"
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose --print-certs "$APK_PATH"
+          sha256sum "$APK_PATH" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove temporary signing key
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/gps-lio-release.jks"
+
+      - name: Upload signed GPS-LIO APK
         uses: actions/upload-artifact@v4
         with:
-          name: gps-lio-release-apk
-          path: app/build/outputs/apk/release/*.apk
+          name: GPS-LIO-v${{ env.GPS_LIO_VERSION_NAME }}
+          path: app/build/outputs/apk/release/GPS-LIO-v*.apk
           if-no-files-found: error
+          compression-level: 0
           retention-days: 30
+
+      - name: Publish GPS-LIO APK to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION_NAME: ${{ env.GPS_LIO_VERSION_NAME }}
+        run: |
+          set -euo pipefail
+          APK_PATH="app/build/outputs/apk/release/GPS-LIO-v${VERSION_NAME}.apk"
+          TAG="v${VERSION_NAME}"
+          test -s "$APK_PATH"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::GitHub Release tag $TAG already exists. Refusing to overwrite an existing release."
+            exit 1
+          fi
+          gh release create "$TAG" "$APK_PATH#GPS-LIO.apk" \
+            --target "$GITHUB_SHA" \
+            --title "GPS-LIO v${VERSION_NAME}" \
+            --notes "Bản phát hành GPS-LIO Android. APK chính thức: GPS-LIO.apk. Mã nguồn: ${GITHUB_SHA}."
