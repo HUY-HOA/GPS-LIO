@@ -97,6 +97,7 @@ import com.huyhoa.gpslio.data.SessionStore
 import com.huyhoa.gpslio.data.SyncScheduler
 import com.huyhoa.gpslio.location.LocationTrackingService
 import com.huyhoa.gpslio.location.TrackingState
+import com.huyhoa.gpslio.map.HistoryRoutePoint
 import com.huyhoa.gpslio.map.LibertyMap
 import com.huyhoa.gpslio.map.RemoteMapPoint
 import kotlinx.coroutines.Dispatchers
@@ -584,6 +585,7 @@ fun GpsLioApp() {
                                     busy = busy
                                 )
                                 TAB_HISTORY -> HistoryScreen(
+                                    mapDarkMode = mapDarkMode,
                                     history = history,
                                     devices = devices,
                                     selectedDeviceId = selectedHistoryDeviceId,
@@ -1710,8 +1712,178 @@ private fun AdminScreen(
     }
 }
 
+private fun historyDateKey(point: JSONObject): String =
+    java.text.SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+        .format(Date(point.optLong("captured_at")))
+
+private fun historyDateLabel(key: String): String {
+    val date = runCatching {
+        java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(key)
+    }.getOrNull() ?: return key
+    return java.text.SimpleDateFormat("EEEE, dd/MM/yyyy", Locale.forLanguageTag("vi-VN"))
+        .format(date)
+}
+
+private fun formatHistoryDuration(durationMillis: Long): String {
+    val totalSeconds = (durationMillis / 1_000L).coerceAtLeast(0L)
+    val hours = totalSeconds / 3_600
+    val minutes = (totalSeconds % 3_600) / 60
+    val seconds = totalSeconds % 60
+    return when {
+        hours > 0 -> "${hours} giờ ${minutes} phút"
+        minutes > 0 -> "${minutes} phút ${seconds} giây"
+        else -> "${seconds} giây"
+    }
+}
+
+private fun historyMotionLabel(state: String): String = when (state) {
+    "STOPPED" -> "Dừng"
+    "SUDDEN_STOP" -> "Dừng đột ngột"
+    "ACCELERATING" -> "Tăng tốc"
+    "DECELERATING" -> "Giảm tốc"
+    "MOVING" -> "Di chuyển"
+    else -> "Chưa có dữ liệu chuyển động"
+}
+
+private fun historyMotionColor(state: String): Color = when (state) {
+    "STOPPED" -> Color(0xFF90A4AE)
+    "SUDDEN_STOP" -> Color(0xFFEF4444)
+    "ACCELERATING" -> Color(0xFFF59E0B)
+    "DECELERATING" -> Color(0xFFA78BFA)
+    "MOVING" -> Color(0xFF60A5FA)
+    else -> MaterialTheme.colorScheme.onSurfaceVariant
+}
+
+private fun buildHistoryRoute(
+    history: List<JSONObject>,
+    selectedDayKey: String
+): List<HistoryRoutePoint> {
+    if (selectedDayKey.isBlank()) return emptyList()
+    val rows = history
+        .filter { historyDateKey(it) == selectedDayKey }
+        .sortedBy { it.optLong("captured_at") }
+
+    val points = mutableListOf<HistoryRoutePoint>()
+    var previousSpeed = 0.0
+    var previousPoint: JSONObject? = null
+
+    rows.forEach { row ->
+        val timestamp = row.optLong("captured_at")
+        val latitude = row.optDouble("latitude", Double.NaN)
+        val longitude = row.optDouble("longitude", Double.NaN)
+        if (!latitude.isFinite() || !longitude.isFinite()) return@forEach
+
+        val previous = previousPoint
+        var derivedSpeed = 0.0
+        if (previous != null) {
+            val distance = FloatArray(1)
+            android.location.Location.distanceBetween(
+                previous.optDouble("latitude"),
+                previous.optDouble("longitude"),
+                latitude,
+                longitude,
+                distance
+            )
+            val seconds = ((timestamp - previous.optLong("captured_at")) / 1_000.0)
+                .coerceAtLeast(1.0)
+            derivedSpeed = distance[0] / seconds
+        }
+
+        val storedSpeed = row.optDouble("speed_meters_per_second", -1.0)
+        val speed = if (storedSpeed >= 0.0 && storedSpeed.isFinite()) storedSpeed else derivedSpeed
+        val storedAcceleration = row.optDouble("acceleration_meters_per_second_squared", Double.NaN)
+        val acceleration = if (storedAcceleration.isFinite()) {
+            storedAcceleration
+        } else {
+            val seconds = previous?.let {
+                ((timestamp - it.optLong("captured_at")) / 1_000.0).coerceAtLeast(1.0)
+            } ?: 1.0
+            (speed - previousSpeed) / seconds
+        }
+
+        val storedState = row.optString("motion_state")
+        val state = when {
+            storedState.isNotBlank() && storedState != "UNKNOWN" -> storedState
+            speed < 0.7 -> "STOPPED"
+            acceleration >= 0.8 -> "ACCELERATING"
+            acceleration <= -0.9 -> "DECELERATING"
+            else -> "MOVING"
+        }
+
+        points += HistoryRoutePoint(
+            id = row.optString("id"),
+            latitude = latitude,
+            longitude = longitude,
+            speedMetersPerSecond = speed,
+            accelerationMetersPerSecondSquared = acceleration,
+            motionState = state,
+            capturedAtMillis = timestamp
+        )
+        previousSpeed = speed
+        previousPoint = row
+    }
+
+    // Collapse consecutive stationary samples into one stop event with an estimated duration.
+    var index = 0
+    while (index < points.size) {
+        if (points[index].motionState != "STOPPED") {
+            index++
+            continue
+        }
+        val start = index
+        while (
+            index + 1 < points.size &&
+            points[index + 1].motionState == "STOPPED" &&
+            points[index + 1].capturedAtMillis - points[index].capturedAtMillis <= 180_000L
+        ) {
+            index++
+        }
+        val first = points[start]
+        val next = points.getOrNull(index + 1)
+        val estimatedEnd = next?.capturedAtMillis
+            ?: (points[index].capturedAtMillis + 60_000L)
+        val stoppedFor = (estimatedEnd - first.capturedAtMillis).coerceAtLeast(0L)
+        if (stoppedFor >= 45_000L) {
+            points[start] = first.copy(
+                eventLabel = "Dừng khoảng ${formatHistoryDuration(stoppedFor)}"
+            )
+        }
+        index++
+    }
+
+    return points.map { point ->
+        if (!point.eventLabel.isNullOrBlank()) {
+            point
+        } else {
+            val eventLabel = when (point.motionState) {
+                "SUDDEN_STOP" -> "Dừng đột ngột"
+                "ACCELERATING" -> "Tăng tốc"
+                "DECELERATING" -> "Giảm tốc"
+                else -> null
+            }
+            point.copy(eventLabel = eventLabel)
+        }
+    }
+}
+
+private fun historyDistanceMeters(points: List<HistoryRoutePoint>): Double {
+    if (points.size < 2) return 0.0
+    var total = 0.0
+    points.zipWithNext().forEach { (first, second) ->
+        val distance = FloatArray(1)
+        android.location.Location.distanceBetween(
+            first.latitude, first.longitude,
+            second.latitude, second.longitude,
+            distance
+        )
+        total += distance[0].toDouble()
+    }
+    return total
+}
+
 @Composable
 private fun HistoryScreen(
+    mapDarkMode: Boolean,
     history: List<JSONObject>,
     devices: List<JSONObject>,
     selectedDeviceId: String,
@@ -1724,13 +1896,37 @@ private fun HistoryScreen(
     onLoadMore: () -> Unit
 ) {
     var confirmDelete by remember(selectedDeviceId) { mutableStateOf(false) }
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+    var selectedDayKey by remember(selectedDeviceId) { mutableStateOf("") }
+    val availableDays = remember(history) {
+        history.map(::historyDateKey).distinct()
+    }
+    val activeDayKey = selectedDayKey.takeIf { it in availableDays }
+        ?: availableDays.firstOrNull().orEmpty()
+    val routePoints = remember(history, activeDayKey) {
+        buildHistoryRoute(history, activeDayKey)
+    }
+    val selectedDayRows = remember(history, activeDayKey) {
+        history.filter { historyDateKey(it) == activeDayKey }
+            .sortedByDescending { it.optLong("captured_at") }
+    }
+    val totalDistance = remember(routePoints) { historyDistanceMeters(routePoints) }
+    val maximumSpeed = routePoints.maxOfOrNull { it.speedMetersPerSecond ?: 0.0 } ?: 0.0
+    val movingEvents = routePoints.count {
+        it.motionState == "ACCELERATING" || it.motionState == "SUDDEN_STOP"
+    }
+    val firstTime = routePoints.firstOrNull()?.capturedAtMillis ?: 0L
+    val lastTime = routePoints.lastOrNull()?.capturedAtMillis ?: 0L
+
+    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.History, contentDescription = null)
             Spacer(Modifier.width(8.dp))
-            Text("Lịch sử di chuyển", style = MaterialTheme.typography.titleLarge)
+            Text("Lịch sử hành trình", style = MaterialTheme.typography.titleLarge)
         }
-        Text("Chọn thiết bị mà bạn sở hữu hoặc được chủ thiết bị cho phép xem lịch sử.", style = MaterialTheme.typography.bodySmall)
+        Text(
+            "Chọn thiết bị và ngày để xem lại đường đi, tốc độ và thời gian dừng.",
+            style = MaterialTheme.typography.bodySmall
+        )
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(devices) { device ->
                 val id = device.optString("id")
@@ -1741,7 +1937,68 @@ private fun HistoryScreen(
                 )
             }
         }
-        Text("Các điểm được sắp xếp từ mới đến cũ.", style = MaterialTheme.typography.bodySmall)
+
+        if (availableDays.isNotEmpty()) {
+            Text("Ngày xem", style = MaterialTheme.typography.labelMedium)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(availableDays) { day ->
+                    FilterChip(
+                        selected = day == activeDayKey,
+                        onClick = { selectedDayKey = day },
+                        label = {
+                            Text(
+                                runCatching {
+                                    java.text.SimpleDateFormat("dd/MM/yyyy", Locale.US)
+                                        .parse(day)?.let {
+                                            java.text.SimpleDateFormat("dd/MM", Locale.getDefault()).format(it)
+                                        }
+                                }.getOrNull() ?: day
+                            )
+                        }
+                    )
+                }
+            }
+        }
+
+        if (routePoints.isNotEmpty()) {
+            Text(
+                historyDateLabel(activeDayKey),
+                style = MaterialTheme.typography.titleSmall
+            )
+            Text(
+                "Quãng đường ${String.format(Locale.getDefault(), "%.2f", totalDistance / 1_000.0)} km" +
+                    " · Tốc độ tối đa ${String.format(Locale.getDefault(), "%.0f", maximumSpeed * 3.6)} km/h",
+                style = MaterialTheme.typography.bodySmall
+            )
+            if (lastTime > firstTime) {
+                Text(
+                    "Thời gian ghi nhận: ${formatHistoryDuration(lastTime - firstTime)} · Sự kiện: $movingEvents",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+            LibertyMap(
+                darkMode = mapDarkMode,
+                lastFix = null,
+                remotePoints = emptyList(),
+                recenterRequest = 0,
+                modifier = Modifier.fillMaxWidth().height(240.dp),
+                historyRoute = routePoints
+            )
+            Text(
+                "Màu đường: xám = dừng · cam = tăng tốc · tím = giảm tốc · xanh lá/lam/vàng/đỏ = tốc độ tăng dần.",
+                style = MaterialTheme.typography.labelSmall
+            )
+        } else {
+            Text(
+                if (history.isEmpty()) {
+                    "Chưa có lịch sử vị trí cho thiết bị này."
+                } else {
+                    "Ngày này chưa có đủ điểm để vẽ hành trình."
+                },
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+
         if (canDeleteSelected) {
             if (!confirmDelete) {
                 OutlinedButton(
@@ -1779,20 +2036,25 @@ private fun HistoryScreen(
                 }
             }
         }
-        if (history.isEmpty()) {
-            Text("Chưa có dữ liệu lịch sử cho thiết bị này.", style = MaterialTheme.typography.bodySmall)
-        }
+
         LazyColumn(modifier = Modifier.weight(1f)) {
-            items(history) { point ->
-                Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+            items(selectedDayRows) { point ->
+                val state = point.optString("motion_state").ifBlank { "UNKNOWN" }
+                val speed = point.optDouble("speed_meters_per_second", -1.0)
+                val speedText = if (speed >= 0.0) {
+                    String.format(Locale.getDefault(), "%.0f km/h", speed * 3.6)
+                } else {
+                    "Chưa có tốc độ"
+                }
+                Card(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
                     Column(Modifier.padding(10.dp)) {
                         Text(
                             DateFormat.getDateTimeInstance(
+                                DateFormat.FULL,
                                 DateFormat.MEDIUM,
-                                DateFormat.SHORT,
-                                java.util.Locale.forLanguageTag("vi-VN")
+                                Locale.forLanguageTag("vi-VN")
                             ).format(Date(point.optLong("captured_at"))),
-                            style = MaterialTheme.typography.labelSmall
+                            style = MaterialTheme.typography.labelMedium
                         )
                         GpsAddressLabel(
                             latitude = point.optDouble("latitude"),
@@ -1800,9 +2062,26 @@ private fun HistoryScreen(
                             style = MaterialTheme.typography.bodyMedium
                         )
                         Text(
-                            "Sai số: " + point.optDouble("accuracy_meters") + " m",
+                            historyMotionLabel(state) + " · " + speedText,
+                            color = historyMotionColor(state),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            "Sai số GPS: " + point.optDouble("accuracy_meters", -1.0).let {
+                                if (it >= 0) "${it.toInt()} m" else "không rõ"
+                            },
                             style = MaterialTheme.typography.bodySmall
                         )
+                        val acceleration = point.optDouble(
+                            "acceleration_meters_per_second_squared",
+                            Double.NaN
+                        )
+                        if (acceleration.isFinite()) {
+                            Text(
+                                "Gia tốc: ${String.format(Locale.getDefault(), "%.2f", acceleration)} m/s²",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
                     }
                 }
             }
