@@ -362,10 +362,10 @@ class LocationTrackingService : Service(), LocationListener {
 
         private const val MOVING_RECORD_DISTANCE_METERS = 8f
         private const val STATIONARY_RECORD_DISTANCE_METERS = 25f
-        private const val MINIMUM_RECORD_GAP_MILLIS = 10_000L
+        private const val MINIMUM_RECORD_GAP_MILLIS = 15_000L
         private const val MOVING_RECORD_INTERVAL_MILLIS = 15_000L
         private const val STATIONARY_RECORD_INTERVAL_MILLIS = 60_000L
-        private const val MOVING_SYNC_INTERVAL_MILLIS = 10_000L
+        private const val MOVING_SYNC_INTERVAL_MILLIS = 15_000L
         private const val STATIONARY_SYNC_INTERVAL_MILLIS = 60_000L
 
         private const val MOVING_SPEED_METERS_PER_SECOND = 1.0f
