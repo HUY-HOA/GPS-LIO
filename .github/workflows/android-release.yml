@@ -4,9 +4,6 @@ run-name: GPS-LIO v0.2.${{ github.run_number }} Release APK
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - main
 
 permissions:
   contents: write
