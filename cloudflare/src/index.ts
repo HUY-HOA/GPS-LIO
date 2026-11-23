@@ -843,16 +843,8 @@ async function handleAdmin(
       downloadUrl: parsedUrl.toString(), sha256,
       releaseNotes: typeof manifest?.releaseNotes === "string" ? manifest.releaseNotes.slice(0, 1200) : ""
     };
-    let messageId: string;
-    try {
-      messageId = await sendFcmTopicUpdate(env, "gps-lio-update-notices", "GPS-LIO", version);
-    } catch (error) {
-      console.error(JSON.stringify({
-        message: "GPS-LIO update push could not be sent",
-        error: error instanceof Error ? error.message : "unknown"
-      }));
-      return failure(request, env, error instanceof Error ? error.message : "Không thể gửi thông báo qua Firebase.", 503);
-    }
+
+    // Persist the exact OWNER-approved release first. Push notifications are optional.
     const previous = await env.DB.prepare(
       "SELECT updated_at FROM app_update_policy WHERE id = 1"
     ).first<{ updated_at: number }>();
@@ -864,10 +856,24 @@ async function handleAdmin(
       "announced_manifest_json = excluded.announced_manifest_json, updated_at = excluded.updated_at, " +
       "updated_by_user_id = excluded.updated_by_user_id"
     ).bind(version, JSON.stringify(announcedManifest), now, user.id).run();
+
+    let notificationSent = false;
+    let pushMessageId: string | null = null;
+    try {
+      pushMessageId = await sendFcmTopicUpdate(env, "gps-lio-update-notices", "GPS-LIO", version);
+      notificationSent = true;
+    } catch (error) {
+      console.error(JSON.stringify({
+        message: "GPS-LIO update was published but optional FCM push was not sent",
+        error: error instanceof Error ? "fcm_send_failed" : "unknown"
+      }));
+    }
     return response(request, env, {
-      updated: true, announcementSent: true, notificationSent: true,
-      pushMessageId: messageId, target: "gps-lio-update-notices", version,
-      mandatory: false, requiredVersion: version, announcedManifest, updatedAt: now
+      updated: true, announcementSent: true, notificationSent,
+      ...(pushMessageId ? { pushMessageId } : {}),
+      target: "gps-lio-update-notices", version,
+      mandatory: false, requiredVersion: version, announcedManifest, updatedAt: now,
+      notificationError: notificationSent ? null : "fcm_unavailable"
     });
   }
 
