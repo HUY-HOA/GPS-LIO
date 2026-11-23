@@ -817,13 +817,32 @@ async function handleAdmin(
   if (user.role !== "OWNER") return failure(request, env, "Chỉ chủ sở hữu được xem mục này", 403);
 
   if (url.pathname === "/admin/app-update-policy" && request.method === "POST") {
-    const body = await readJson<{ announcement?: unknown; version?: unknown }>(request) || {};
+    const body = await readJson<{ announcement?: unknown; version?: unknown; manifest?: unknown }>(request) || {};
     if (body.announcement !== true) {
       return failure(request, env, "Chỉ chấp nhận thông báo cập nhật không bắt buộc", 400);
     }
-    const version = typeof body.version === "string" && /^[0-9A-Za-z._+-]{1,40}$/.test(body.version)
-      ? body.version
-      : "mới";
+    const version = typeof body.version === "string" ? body.version.trim() : "";
+    const manifest = body.manifest && typeof body.manifest === "object" && !Array.isArray(body.manifest)
+      ? body.manifest as Record<string, unknown> : null;
+    const applicationId = typeof manifest?.applicationId === "string" ? manifest.applicationId.trim() : "";
+    const manifestVersion = typeof manifest?.versionName === "string" ? manifest.versionName.trim() : "";
+    const downloadUrl = typeof manifest?.downloadUrl === "string" ? manifest.downloadUrl.trim() : "";
+    const sha256 = typeof manifest?.sha256 === "string" ? manifest.sha256.trim().toLowerCase() : "";
+    let parsedUrl: URL | null = null;
+    try { parsedUrl = new URL(downloadUrl); } catch { parsedUrl = null; }
+    if (!/^[0-9A-Za-z._+-]{1,40}$/.test(version) || applicationId !== "com.huyhoa.gpslio" ||
+        manifestVersion !== version || !parsedUrl || parsedUrl.protocol !== "https:" ||
+        parsedUrl.hostname !== "gps-lio-updates.gps-lio.workers.dev" ||
+        !/^\/v1\/download\/[A-Za-z0-9._%+-]{1,180}$/.test(parsedUrl.pathname) ||
+        !/^[a-f0-9]{64}$/.test(sha256)) {
+      return failure(request, env, "Manifest không khớp ứng dụng, phiên bản, đường tải hoặc SHA-256 hợp lệ", 400);
+    }
+    const announcedManifest = {
+      applicationId, versionName: version,
+      tag: typeof manifest?.tag === "string" ? manifest.tag.slice(0, 180) : "",
+      downloadUrl: parsedUrl.toString(), sha256,
+      releaseNotes: typeof manifest?.releaseNotes === "string" ? manifest.releaseNotes.slice(0, 1200) : ""
+    };
     let messageId: string;
     try {
       messageId = await sendFcmTopicUpdate(env, "gps-lio-update-notices", "GPS-LIO", version);
@@ -832,33 +851,23 @@ async function handleAdmin(
         message: "GPS-LIO update push could not be sent",
         error: error instanceof Error ? error.message : "unknown"
       }));
-      return failure(
-        request,
-        env,
-        error instanceof Error ? error.message : "Không thể gửi thông báo qua Firebase.",
-        503
-      );
+      return failure(request, env, error instanceof Error ? error.message : "Không thể gửi thông báo qua Firebase.", 503);
     }
     const previous = await env.DB.prepare(
       "SELECT updated_at FROM app_update_policy WHERE id = 1"
-    ).bind().first<{ updated_at: number }>();
+    ).first<{ updated_at: number }>();
     const now = Math.max(Math.floor(Date.now() / 1000), Number(previous?.updated_at || 0) + 1);
     await env.DB.prepare(
-      "INSERT INTO app_update_policy (id, mandatory, required_version, updated_at, updated_by_user_id) " +
-      "VALUES (1, 0, NULL, ?, ?) " +
-      "ON CONFLICT(id) DO UPDATE SET mandatory = 0, required_version = NULL, " +
-      "updated_at = excluded.updated_at, updated_by_user_id = excluded.updated_by_user_id"
-    ).bind(now, user.id).run();
+      "INSERT INTO app_update_policy (id, mandatory, required_version, announced_manifest_json, updated_at, updated_by_user_id) " +
+      "VALUES (1, 0, ?, ?, ?, ?) " +
+      "ON CONFLICT(id) DO UPDATE SET mandatory = 0, required_version = excluded.required_version, " +
+      "announced_manifest_json = excluded.announced_manifest_json, updated_at = excluded.updated_at, " +
+      "updated_by_user_id = excluded.updated_by_user_id"
+    ).bind(version, JSON.stringify(announcedManifest), now, user.id).run();
     return response(request, env, {
-      updated: true,
-      announcementSent: true,
-      notificationSent: true,
-      pushMessageId: messageId,
-      target: "gps-lio-update-notices",
-      version,
-      mandatory: false,
-      requiredVersion: null,
-      updatedAt: now
+      updated: true, announcementSent: true, notificationSent: true,
+      pushMessageId: messageId, target: "gps-lio-update-notices", version,
+      mandatory: false, requiredVersion: version, announcedManifest, updatedAt: now
     });
   }
 
@@ -1808,16 +1817,22 @@ export default {
 
     if (url.pathname === "/api/app-update-policy" && request.method === "GET") {
       const row = await env.DB.prepare(
-        "SELECT mandatory, required_version, updated_at FROM app_update_policy WHERE id = 1"
-      ).first<{ mandatory: number; required_version: string | null; updated_at: number }>();
+        "SELECT mandatory, required_version, announced_manifest_json, updated_at FROM app_update_policy WHERE id = 1"
+      ).first<{ mandatory: number; required_version: string | null; announced_manifest_json: string | null; updated_at: number }>();
+      let announcedManifest: Record<string, unknown> | null = null;
+      if (typeof row?.announced_manifest_json === "string" && row.announced_manifest_json.trim()) {
+        try {
+          const parsed: unknown = JSON.parse(row.announced_manifest_json);
+          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) announcedManifest = parsed as Record<string, unknown>;
+        } catch { announcedManifest = null; }
+      }
       return response(request, env, {
-        // Legacy forced-update flags are ignored: all update notices are optional.
         mandatory: false,
-        requiredVersion: null,
+        requiredVersion: typeof row?.required_version === "string" ? row.required_version : null,
+        announcedManifest,
         updatedAt: Number(row?.updated_at || 0)
       });
     }
-
     if (url.pathname === "/auth/challenge" && request.method === "POST") {
       if (!env.GOOGLE_CLIENT_ID || env.GOOGLE_CLIENT_ID.startsWith("REPLACE_")) {
         return failure(request, env, "Máy chủ chưa cấu hình Google OAuth an toàn", 503);
