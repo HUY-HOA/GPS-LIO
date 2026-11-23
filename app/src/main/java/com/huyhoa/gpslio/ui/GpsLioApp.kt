@@ -46,6 +46,7 @@ import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Logout
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Refresh
@@ -54,6 +55,9 @@ import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Button
@@ -420,13 +424,13 @@ fun GpsLioApp() {
                                 Triple("Thiết bị", Icons.Outlined.Devices, TAB_DEVICES),
                                 Triple("Chia sẻ", Icons.Outlined.Share, TAB_SHARES),
                                 Triple("Lịch sử", Icons.Outlined.History, TAB_HISTORY),
-                                Triple("Khác", Icons.Outlined.MoreHoriz, TAB_MORE)
+                                Triple("Khác", Icons.Outlined.MoreHoriz, TAB_MORE),
+                                Triple("Cài đặt", Icons.Outlined.Settings, TAB_SETTINGS)
                             )
                             val activeTab = if (
                                 selectedTab == TAB_GEOFENCES ||
                                 selectedTab == TAB_GROUPS ||
-                                selectedTab == TAB_ADMIN ||
-                                selectedTab == TAB_SETTINGS
+                                selectedTab == TAB_ADMIN
                             ) TAB_MORE else selectedTab
                             tabs.forEach { item ->
                                 NavigationBarItem(
@@ -760,6 +764,8 @@ fun GpsLioApp() {
                                 )
                                 TAB_SETTINGS -> SettingsScreen(
                                     user = loggedUser ?: JSONObject(),
+                                    isOwner = loggedUser?.optString("role") == "OWNER",
+                                    onOpenAdmin = { selectedTab = TAB_ADMIN },
                                     mapThemeMode = mapThemeMode,
                                     onMapThemeChange = { selectedMode ->
                                         mapThemeMode = selectedMode
@@ -1371,19 +1377,68 @@ private fun gpsFormatTimestamp(value: Long): String {
 @Composable
 private fun SettingsScreen(
     user: JSONObject,
+    isOwner: Boolean,
+    onOpenAdmin: () -> Unit,
     mapThemeMode: String,
     onMapThemeChange: (String) -> Unit,
     onSignOut: () -> Unit
 ) {
+    var showSettingsMenu by remember { mutableStateOf(false) }
+    var selectedLegalDocument by remember { mutableStateOf<String?>(null) }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Cài đặt", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                Box {
+                    IconButton(onClick = { showSettingsMenu = true }) {
+                        Icon(Icons.Outlined.MoreVert, contentDescription = "Tùy chọn cài đặt")
+                    }
+                    DropdownMenu(
+                        expanded = showSettingsMenu,
+                        onDismissRequest = { showSettingsMenu = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Điều khoản sử dụng") },
+                            onClick = {
+                                showSettingsMenu = false
+                                selectedLegalDocument = "terms"
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Quyền riêng tư") },
+                            onClick = {
+                                showSettingsMenu = false
+                                selectedLegalDocument = "privacy"
+                            }
+                        )
+                        if (isOwner) {
+                            DropdownMenuItem(
+                                text = { Text("Danh sách người dùng") },
+                                onClick = {
+                                    showSettingsMenu = false
+                                    onOpenAdmin()
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        item {
             Card(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.padding(16.dp),
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     GoogleAvatar(
@@ -1401,6 +1456,15 @@ private fun SettingsScreen(
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
+                }
+                HorizontalDivider()
+                TextButton(
+                    onClick = onSignOut,
+                    modifier = Modifier.align(Alignment.End)
+                ) {
+                    Icon(Icons.Outlined.Logout, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Đăng xuất")
                 }
             }
         }
@@ -1454,27 +1518,45 @@ private fun SettingsScreen(
                 }
             }
         }
-        item {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.Group, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Tài khoản", style = MaterialTheme.typography.titleMedium)
-                    }
-                    Text(
-                        "GPS-LIO không tự bật theo dõi khi bạn chưa chủ động cho phép.",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    HorizontalDivider()
-                    TextButton(onClick = onSignOut) {
-                        Icon(Icons.Outlined.Logout, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text("Đăng xuất")
+    }
+    selectedLegalDocument?.let { document ->
+        val isTerms = document == "terms"
+        AlertDialog(
+            onDismissRequest = { selectedLegalDocument = null },
+            title = {
+                Text(if (isTerms) "Điều khoản sử dụng GPS-LIO" else "Chính sách quyền riêng tư")
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (isTerms) {
+                        Text("GPS-LIO cung cấp các chức năng bản đồ, quản lý thiết bị, nhóm, chia sẻ vị trí, lịch sử và vùng cảnh báo.")
+                        Text("Bạn chỉ bật theo dõi vị trí khi chủ động sử dụng tính năng và cấp quyền vị trí cần thiết. Bạn chịu trách nhiệm bảo đảm có quyền chia sẻ vị trí hoặc thông tin thiết bị với người nhận.")
+                        Text("Tọa độ và trạng thái thiết bị có thể chậm hoặc không chính xác do điều kiện GPS, kết nối mạng, thiết bị và giới hạn của Android. GPS-LIO không thay thế dịch vụ khẩn cấp hoặc thiết bị định vị chuyên dụng.")
+                        Text("Dịch vụ có thể thay đổi hoặc gián đoạn. Bạn có thể dừng theo dõi hoặc đăng xuất bất cứ lúc nào.")
+                    } else {
+                        Text("Hồ sơ Google: tên hiển thị, địa chỉ Gmail và ảnh đại diện.")
+                        Text("Tài khoản và phiên đăng nhập: vai trò, trạng thái tài khoản, mã phiên đã băm, thời điểm tạo, hoạt động gần nhất và trạng thái thu hồi.")
+                        Text("Thông tin thiết bị: tên, hãng/model, mã nhận diện riêng dạng băm, thời điểm đăng ký và lần kết nối gần nhất.")
+                        Text("Dữ liệu GPS: tọa độ, thời điểm ghi nhận và độ chính xác; chỉ phát sinh khi bạn bật theo dõi và cấp quyền vị trí cần thiết.")
+                        Text("Chia sẻ và nhóm: email người gửi/nhận, quyền chia sẻ, lời mời, tên nhóm và thiết bị trong nhóm.")
+                        Text("Vùng cảnh báo và thông báo: tên vùng, tọa độ, bán kính, trạng thái vào/ra và nội dung/thời điểm thông báo.")
+                        Text("IP kết nối chỉ được dùng làm khóa giới hạn tần suất đăng nhập, không lưu thành trường hồ sơ tài khoản trong D1. Token gốc không được lưu trong D1.")
+                        Text("Dữ liệu được dùng để xác thực, bảo vệ hệ thống, quản lý thiết bị và cung cấp các chức năng GPS-LIO. Không bán dữ liệu cá nhân cho bên quảng cáo.")
                     }
                 }
+            },
+            confirmButton = {
+                TextButton(onClick = { selectedLegalDocument = null }) {
+                    Text("Đóng")
+                }
             }
-        }
+        )
     }
 }
 
