@@ -256,7 +256,10 @@ fun GpsLioApp() {
                                                 latitude = item.optDouble("latitude"),
                                                 longitude = item.optDouble("longitude"),
                                                 accuracyMeters = item.optDouble("accuracy_meters", -1.0),
-                                                capturedAt = item.optLong("captured_at")
+                                                capturedAt = item.optLong("captured_at"),
+                                                ownerName = item.optString("owner_display_name")
+                                                    .ifBlank { item.optString("device_name", "Tài khoản") },
+                                                pictureUrl = item.optString("owner_picture_url")
                                             )
                                         }
                                     }
@@ -276,9 +279,7 @@ fun GpsLioApp() {
                                             context = context.applicationContext,
                                             deviceId = point.deviceId
                                         ) { payload ->
-                                            val update = RemoteMapPoint(
-                                                deviceId = point.deviceId,
-                                                name = point.name,
+                                            val update = point.copy(
                                                 latitude = payload.optDouble("latitude"),
                                                 longitude = payload.optDouble("longitude"),
                                                 accuracyMeters = payload.optDouble("accuracyMeters", -1.0),
@@ -538,6 +539,7 @@ fun GpsLioApp() {
                                     mapDarkMode = mapDarkMode,
                                     tracking = tracking,
                                     lastFix = lastFix,
+                                    currentUserPictureUrl = loggedUser?.optString("picture_url").orEmpty(),
                                     remotePoints = livePoints,
                                     status = status,
                                     onStart = {
