@@ -781,8 +781,8 @@ async function handleDevices(
         { deviceId: id }
       );
       const admin = await env.DB.prepare(
-        "SELECT id FROM users WHERE email = ? COLLATE NOCASE AND role = 'admin' LIMIT 1"
-      ).bind(ADMIN_EMAIL).first<{ id: string }>();
+        "SELECT id FROM users WHERE role = 'admin' ORDER BY last_login_at DESC LIMIT 1"
+      ).first<{ id: string }>();
       if (admin && admin.id !== user.id) {
         await notifyUser(
           env,
