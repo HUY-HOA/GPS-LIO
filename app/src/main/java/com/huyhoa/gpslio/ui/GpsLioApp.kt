@@ -1023,6 +1023,7 @@ private fun MapScreen(
     mapDarkMode: Boolean,
     tracking: Boolean,
     lastFix: com.huyhoa.gpslio.location.LocationFix?,
+    currentUserPictureUrl: String,
     remotePoints: List<RemoteMapPoint>,
     status: String,
     onStart: () -> Unit,
@@ -1036,7 +1037,8 @@ private fun MapScreen(
             lastFix = lastFix,
             remotePoints = remotePoints,
             recenterRequest = recenterRequest,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize(),
+            currentUserPictureUrl = currentUserPictureUrl
         )
 
         Surface(
