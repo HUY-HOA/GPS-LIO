@@ -10,8 +10,6 @@ interface Env {
   LIVE_ROOMS: DurableObjectNamespace<LiveRoom>;
   GOOGLE_CLIENT_ID: string;
   OWNER_GOOGLE_SUB?: string;
-  /** Temporary fallback; remove after OWNER_GOOGLE_SUB is configured in Cloudflare. */
-  ADMIN_GOOGLE_SUB?: string;
   SESSION_SECRET: string;
   ALLOWED_ORIGIN?: string;
   RUNTIME_ENV?: string;
@@ -324,9 +322,9 @@ async function googleLogin(
 
   const displayName = typeof payload.name === "string" ? payload.name : email;
   const configuredOwnerSub =
-    (typeof env.OWNER_GOOGLE_SUB === "string" && env.OWNER_GOOGLE_SUB.trim()) ||
-    (typeof env.ADMIN_GOOGLE_SUB === "string" && env.ADMIN_GOOGLE_SUB.trim()) ||
-    "";
+    typeof env.OWNER_GOOGLE_SUB === "string"
+      ? env.OWNER_GOOGLE_SUB.trim()
+      : "";
   const isConfiguredOwner = configuredOwnerSub.length > 0 && googleSub === configuredOwnerSub;
   const existingUser = await env.DB.prepare(
     "SELECT id, role FROM users WHERE google_sub = ?"
