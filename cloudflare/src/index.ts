@@ -722,7 +722,7 @@ async function handleAdmin(
   if (url.pathname === "/admin/devices" && request.method === "GET") {
     const result = await env.DB.prepare(
       "SELECT d.id, d.name, d.device_model, d.owner_user_id, u.email AS owner_email, " +
-      "d.created_at, d.last_seen_at, d.offline_alert_at " +
+      "d.created_at, d.last_seen_at, d.offline_alert_at, d.technical_info_json " +
       "FROM devices d JOIN users u ON u.id = d.owner_user_id " +
       "ORDER BY d.last_seen_at DESC LIMIT 1000"
     ).all();
@@ -889,6 +889,40 @@ async function handleGroups(
   return null;
 }
 
+function sanitizeDeviceTechnicalInfo(value: unknown): string {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return "{}";
+  const input = value as Record<string, unknown>;
+  const text = (key: string, maxLength: number): string => {
+    const raw = input[key];
+    return typeof raw === "string"
+      ? raw.replace(/[\\u0000-\\u001f\\u007f]/g, "").trim().slice(0, maxLength)
+      : "";
+  };
+  const integer = (key: string, maxValue: number): number | null => {
+    const raw = input[key];
+    return typeof raw === "number" && Number.isSafeInteger(raw) && raw >= 0 && raw <= maxValue
+      ? raw
+      : null;
+  };
+  return JSON.stringify({
+    manufacturer: text("manufacturer", 80),
+    model: text("model", 100),
+    brand: text("brand", 80),
+    product: text("product", 100),
+    deviceCodeName: text("deviceCodeName", 100),
+    supportedAbis: text("supportedAbis", 300),
+    androidVersion: text("androidVersion", 40),
+    sdkInt: integer("sdkInt", 1000),
+    appVersionName: text("appVersionName", 40),
+    appVersionCode: integer("appVersionCode", 2147483647),
+    localeTag: text("localeTag", 40),
+    timeZoneId: text("timeZoneId", 80),
+    screenWidthPx: integer("screenWidthPx", 20000),
+    screenHeightPx: integer("screenHeightPx", 20000),
+    densityDpi: integer("densityDpi", 2000)
+  });
+}
+
 async function handleDevices(
   request: Request,
   env: Env,
@@ -921,6 +955,7 @@ async function handleDevices(
       name?: string;
       deviceModel?: string;
       deviceKey?: string;
+      deviceInfo?: unknown;
     }>(request);
     if (!body?.name?.trim()) return failure(request, env, "Thiếu tên thiết bị");
 
@@ -939,6 +974,7 @@ async function handleDevices(
     if (requestedId.length > 100) return failure(request, env, "Mã thiết bị quá dài");
 
     const deviceKey = typeof body.deviceKey === "string" ? body.deviceKey.trim() : "";
+    const deviceTechnicalInfoJson = sanitizeDeviceTechnicalInfo(body.deviceInfo);
     if (deviceKey && !/^[a-f0-9]{64}$/.test(deviceKey)) {
       return failure(request, env, "Mã nhận diện thiết bị không hợp lệ");
     }
@@ -1005,7 +1041,8 @@ async function handleDevices(
     if (existing) {
       await env.DB.prepare(
         "UPDATE devices SET name = ?, device_model = ?, last_seen_at = ?, " +
-        "offline_alert_at = NULL, device_key = CASE WHEN ? = '' THEN device_key ELSE ? END " +
+        "offline_alert_at = NULL, device_key = CASE WHEN ? = '' THEN device_key ELSE ? END, " +
+        "technical_info_json = CASE WHEN ? = '{}' THEN technical_info_json ELSE ? END " +
         "WHERE id = ? AND owner_user_id = ?"
       ).bind(
         displayName,
@@ -1013,14 +1050,16 @@ async function handleDevices(
         now,
         deviceKey,
         deviceKey,
+        deviceTechnicalInfoJson,
+        deviceTechnicalInfoJson,
         id,
         user.id
       ).run();
     } else {
       await env.DB.prepare(
         "INSERT INTO devices " +
-        "(id, owner_user_id, name, device_model, created_at, last_seen_at, device_key) " +
-        "VALUES (?, ?, ?, ?, ?, ?, ?)"
+        "(id, owner_user_id, name, device_model, created_at, last_seen_at, device_key, technical_info_json) " +
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
       ).bind(
         id,
         user.id,
@@ -1028,7 +1067,8 @@ async function handleDevices(
         incomingModel,
         now,
         now,
-        deviceKey || null
+        deviceKey || null,
+        deviceTechnicalInfoJson
       ).run();
     }
 
