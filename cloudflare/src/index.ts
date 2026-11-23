@@ -21,7 +21,10 @@ interface AuthUser {
   id: string;
   email: string;
   display_name: string;
+  picture_url: string;
   role: "CUSTOMER" | "OWNER";
+  created_at: number;
+  last_login_at: number;
 }
 
 interface AuthChallengeRow {
@@ -156,6 +159,21 @@ async function enforceRateLimit(
   }
 }
 
+function safeGooglePictureUrl(value: unknown): string {
+  if (typeof value !== "string" || value.length > 2048) return "";
+  try {
+    const url = new URL(value);
+    const host = url.hostname.toLowerCase();
+    if (
+      url.protocol !== "https:" ||
+      !(host === "googleusercontent.com" || host.endsWith(".googleusercontent.com"))
+    ) return "";
+    return url.toString();
+  } catch {
+    return "";
+  }
+}
+
 function validCoordinate(latitude: unknown, longitude: unknown): boolean {
   return typeof latitude === "number" &&
     Number.isFinite(latitude) &&
@@ -193,7 +211,7 @@ async function authenticate(request: Request, env: Env): Promise<AuthUser | null
     const now = Math.floor(Date.now() / 1000);
     const tokenHash = await sha256Hex(match[1]);
     const user = await env.DB.prepare(
-      "SELECT u.id, u.email, u.display_name, u.role " +
+      "SELECT u.id, u.email, u.display_name, u.picture_url, u.role, u.created_at, u.last_login_at " +
       "FROM sessions s JOIN users u ON u.id = s.user_id " +
       "WHERE s.token_hash = ? AND s.revoked_at IS NULL"
     ).bind(tokenHash).first<AuthUser>();
@@ -330,6 +348,7 @@ async function googleLogin(
   }
 
   const displayName = typeof payload.name === "string" ? payload.name : email;
+  const pictureUrl = safeGooglePictureUrl(payload.picture);
   const configuredOwnerSub =
     typeof env.OWNER_GOOGLE_SUB === "string"
       ? env.OWNER_GOOGLE_SUB.trim()
@@ -350,22 +369,24 @@ async function googleLogin(
     isConfiguredOwner || existingUser?.role === "OWNER" ? "OWNER" : "CUSTOMER";
 
   await env.DB.prepare(
-    "INSERT INTO users (id, google_sub, email, display_name, role, created_at, last_login_at) " +
-    "VALUES (?, ?, ?, ?, ?, ?, ?) " +
+    "INSERT INTO users (id, google_sub, email, display_name, picture_url, role, created_at, last_login_at) " +
+    "VALUES (?, ?, ?, ?, ?, ?, ?, ?) " +
     "ON CONFLICT(google_sub) DO UPDATE SET email = excluded.email, " +
-    "display_name = excluded.display_name, role = excluded.role, last_login_at = excluded.last_login_at"
+    "display_name = excluded.display_name, picture_url = excluded.picture_url, " +
+    "role = excluded.role, last_login_at = excluded.last_login_at"
   ).bind(
     crypto.randomUUID(),
     googleSub,
     email,
     displayName,
+    pictureUrl,
     role,
     Date.now(),
     Date.now()
   ).run();
 
   const user = await env.DB.prepare(
-    "SELECT id, email, display_name, role FROM users WHERE google_sub = ?"
+    "SELECT id, email, display_name, picture_url, role, created_at, last_login_at FROM users WHERE google_sub = ?"
   ).bind(googleSub).first<AuthUser>();
   if (!user) return failure(request, env, "Không tạo được tài khoản", 500);
 
@@ -669,7 +690,7 @@ async function handleAdmin(
 
   if (url.pathname === "/admin/users" && request.method === "GET") {
     const result = await env.DB.prepare(
-      "SELECT id, email, display_name, role, created_at, last_login_at " +
+      "SELECT id, email, display_name, picture_url, role, created_at, last_login_at " +
       "FROM users ORDER BY created_at DESC LIMIT 500"
     ).all();
     return response(request, env, { users: result.results });
