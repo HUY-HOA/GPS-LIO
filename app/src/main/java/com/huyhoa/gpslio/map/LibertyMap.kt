@@ -1,6 +1,7 @@
 package com.huyhoa.gpslio.map
 
 import android.content.Context
+import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import android.view.Gravity
 import androidx.compose.runtime.Composable
@@ -20,9 +21,12 @@ import com.huyhoa.gpslio.location.LocationFix
 import org.maplibre.android.MapLibre
 import org.maplibre.android.annotations.Marker
 import org.maplibre.android.annotations.MarkerOptions
+import org.maplibre.android.annotations.Polyline
+import org.maplibre.android.annotations.PolylineOptions
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 
@@ -35,7 +39,8 @@ fun LibertyMap(
     lastFix: LocationFix?,
     remotePoints: List<RemoteMapPoint>,
     recenterRequest: Int,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    historyRoute: List<HistoryRoutePoint> = emptyList()
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -43,6 +48,8 @@ fun LibertyMap(
     var mapInstance by remember { mutableStateOf<MapLibreMap?>(null) }
     var userMarker by remember { mutableStateOf<Marker?>(null) }
     var remoteMarkers by remember { mutableStateOf<Map<String, Marker>>(emptyMap()) }
+    var historyPolylines by remember { mutableStateOf<List<Polyline>>(emptyList()) }
+    var historyMarkers by remember { mutableStateOf<List<Marker>>(emptyList()) }
     var firstFixHandled by remember { mutableStateOf(false) }
 
     AndroidView(
@@ -122,6 +129,79 @@ fun LibertyMap(
         }
     }
 
+    LaunchedEffect(historyRoute, mapInstance) {
+        val map = mapInstance ?: return@LaunchedEffect
+
+        historyPolylines.forEach { runCatching { map.removePolyline(it) } }
+        historyMarkers.forEach { runCatching { map.removeMarker(it) } }
+        historyPolylines = emptyList()
+        historyMarkers = emptyList()
+
+        if (historyRoute.isEmpty()) return@LaunchedEffect
+
+        val route = historyRoute.sortedBy { it.capturedAtMillis }
+        val coordinates = route.map { LatLng(it.latitude, it.longitude) }
+        val drawnLines = mutableListOf<Polyline>()
+        coordinates.zipWithNext().forEachIndexed { index, pair ->
+            val point = route[index + 1]
+            val line = PolylineOptions()
+                .add(pair.first)
+                .add(pair.second)
+                .color(routeSegmentColor(point))
+                .width(5f)
+            drawnLines += map.addPolyline(line)
+        }
+        historyPolylines = drawnLines
+
+        val drawnMarkers = mutableListOf<Marker>()
+        val first = route.first()
+        drawnMarkers += map.addMarker(
+            MarkerOptions()
+                .position(LatLng(first.latitude, first.longitude))
+                .title("Bắt đầu hành trình")
+                .snippet(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(first.capturedAtMillis)))
+        )
+        val last = route.last()
+        if (route.size > 1) {
+            drawnMarkers += map.addMarker(
+                MarkerOptions()
+                    .position(LatLng(last.latitude, last.longitude))
+                    .title("Kết thúc hành trình")
+                    .snippet(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(last.capturedAtMillis)))
+            )
+        }
+
+        route.filter { !it.eventLabel.isNullOrBlank() }.forEach { event ->
+            drawnMarkers += map.addMarker(
+                MarkerOptions()
+                    .position(LatLng(event.latitude, event.longitude))
+                    .title(event.eventLabel)
+                    .snippet(
+                        java.text.DateFormat.getDateTimeInstance(
+                            java.text.DateFormat.MEDIUM,
+                            java.text.DateFormat.MEDIUM
+                        ).format(java.util.Date(event.capturedAtMillis)) +
+                            " · " + formatRouteSpeed(event.speedMetersPerSecond)
+                    )
+            )
+        }
+        historyMarkers = drawnMarkers
+
+        if (coordinates.size > 1) {
+            runCatching {
+                val boundsBuilder = LatLngBounds.Builder()
+                coordinates.forEach { boundsBuilder.include(it) }
+                map.animateCamera(
+                    CameraUpdateFactory.newLatLngBounds(boundsBuilder.build(), 48)
+                )
+            }
+        } else {
+            map.animateCamera(
+                CameraUpdateFactory.newLatLngZoom(coordinates.first(), 16.0)
+            )
+        }
+    }
+
     LaunchedEffect(remotePoints, mapInstance) {
         val map = mapInstance ?: return@LaunchedEffect
         val currentIds = remotePoints.map { it.deviceId }.toSet()
@@ -177,6 +257,29 @@ fun LibertyMap(
             mapView.onDestroy()
         }
     }
+}
+
+private fun routeSegmentColor(point: HistoryRoutePoint): Int {
+    return when (point.motionState) {
+        "STOPPED" -> AndroidColor.rgb(120, 130, 140)
+        "SUDDEN_STOP" -> AndroidColor.rgb(220, 38, 38)
+        "ACCELERATING" -> AndroidColor.rgb(249, 115, 22)
+        "DECELERATING" -> AndroidColor.rgb(168, 85, 247)
+        else -> {
+            val speedKmh = (point.speedMetersPerSecond ?: 0.0) * 3.6
+            when {
+                speedKmh < 20.0 -> AndroidColor.rgb(34, 197, 94)
+                speedKmh < 50.0 -> AndroidColor.rgb(59, 130, 246)
+                speedKmh < 80.0 -> AndroidColor.rgb(245, 158, 11)
+                else -> AndroidColor.rgb(239, 68, 68)
+            }
+        }
+    }
+}
+
+private fun formatRouteSpeed(speedMetersPerSecond: Double?): String {
+    val speedKmh = ((speedMetersPerSecond ?: 0.0) * 3.6).coerceAtLeast(0.0)
+    return String.format(java.util.Locale.getDefault(), "%.0f km/h", speedKmh)
 }
 
 private fun createMapView(context: Context): MapView {
