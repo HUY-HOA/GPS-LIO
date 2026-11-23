@@ -54,7 +54,10 @@ android {
 
     buildTypes {
         getByName("release") {
-            isMinifyEnabled = false
+            isDebuggable = false
+            optimization {
+                enable = true
+            }
             if (gpsLioSigningConfigured) {
                 signingConfig = signingConfigs.getByName("gpsLioRelease")
             }
