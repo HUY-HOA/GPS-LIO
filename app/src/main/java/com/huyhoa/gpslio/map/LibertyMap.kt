@@ -2,6 +2,7 @@ package com.huyhoa.gpslio.map
 
 import android.content.Context
 import android.os.Bundle
+import android.view.Gravity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -49,6 +50,22 @@ fun LibertyMap(
             mapView.apply {
                 getMapAsync { map ->
                     mapInstance = map
+
+                    // Place the built-in north compass at the lower-right of the map,
+                    // aligned with the current-location control below the map.
+                    val density = context.resources.displayMetrics.density
+                    val compassRightMargin = (12f * density).toInt()
+                    val compassBottomMargin = (12f * density).toInt()
+                    map.uiSettings.apply {
+                        setCompassGravity(Gravity.BOTTOM or Gravity.END)
+                        setCompassMargins(
+                            0,
+                            0,
+                            compassRightMargin,
+                            compassBottomMargin
+                        )
+                    }
+
                     map.cameraPosition = CameraPosition.Builder()
                         .target(LatLng(20.0, 0.0))
                         .zoom(1.5)
