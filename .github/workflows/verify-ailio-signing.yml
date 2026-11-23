@@ -37,13 +37,16 @@ jobs:
 
           KEYSTORE_PATH="$RUNNER_TEMP/ailio-release-key"
           INFO_PATH="$RUNNER_TEMP/ailio-certificate-info.txt"
-          trap 'rm -f "$KEYSTORE_PATH" "$INFO_PATH"' EXIT
+          CSR_PATH="$RUNNER_TEMP/ailio-private-key-check.csr"
+          trap 'rm -f "$KEYSTORE_PATH" "$INFO_PATH" "$CSR_PATH"' EXIT
 
           printf '%s' "$AILIO_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
           chmod 600 "$KEYSTORE_PATH"
           test -s "$KEYSTORE_PATH"
 
           keytool -list -v -keystore "$KEYSTORE_PATH" -storepass "$AILIO_KEYSTORE_PASSWORD" -alias "$AILIO_KEY_ALIAS" > "$INFO_PATH"
+
+          keytool -certreq -keystore "$KEYSTORE_PATH" -storepass "$AILIO_KEYSTORE_PASSWORD" -keypass "$AILIO_KEY_PASSWORD" -alias "$AILIO_KEY_ALIAS" -file "$CSR_PATH" >/dev/null
 
           SHA1="$(awk 'tolower($1) == "sha1:" {print $2; exit}' "$INFO_PATH")"
           SHA256="$(awk 'tolower($1) == "sha256:" {print $2; exit}' "$INFO_PATH")"
