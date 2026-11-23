@@ -1114,7 +1114,7 @@ private fun AccountDataScreen(
                     Text("Dữ liệu hệ thống lưu", style = MaterialTheme.typography.titleMedium)
                     Text("Hồ sơ Google: ảnh đại diện, họ tên và địa chỉ Gmail.", style = MaterialTheme.typography.bodySmall)
                     Text("Quản lý thiết bị: mã thiết bị do ứng dụng tạo, tên thiết bị, model, thời điểm đăng ký và lần kết nối gần nhất.", style = MaterialTheme.typography.bodySmall)
-                    Text("Dữ liệu GPS: tọa độ, thời điểm ghi nhận, độ chính xác và tốc độ/độ cao khi thiết bị cung cấp; chỉ phát sinh khi bạn bật theo dõi và cấp quyền vị trí cần thiết.", style = MaterialTheme.typography.bodySmall)
+                    Text("Dữ liệu GPS: tọa độ, thời điểm ghi nhận và độ chính xác; chỉ phát sinh khi bạn bật theo dõi và cấp quyền vị trí cần thiết.", style = MaterialTheme.typography.bodySmall)
                     Text("Chia sẻ và nhóm: email người gửi/nhận, trạng thái và quyền chia sẻ, tên nhóm, lời mời thành viên và thiết bị được xếp vào nhóm.", style = MaterialTheme.typography.bodySmall)
                     Text("Vùng cảnh báo và thông báo: tên vùng, tọa độ, bán kính, trạng thái vào/ra vùng và nội dung/thời điểm thông báo.", style = MaterialTheme.typography.bodySmall)
                     Text("Bảo vệ đăng nhập: máy chủ dùng IP kết nối làm khóa giới hạn tần suất đăng nhập; IP không được lưu thành trường hồ sơ tài khoản trong D1.", style = MaterialTheme.typography.bodySmall)
