@@ -15,6 +15,8 @@ object SyncScheduler {
     private const val ONE_TIME_NAME = "gps_lio_location_sync"
     private const val PERIODIC_NAME = "gps_lio_periodic_sync"
     private const val SESSION_REVOCATION_NAME = "gps_lio_session_revocation"
+    private const val PREFS_NAME = "gps_lio_sync_throttle"
+    private const val LAST_ENQUEUE_AT = "last_enqueue_at"
 
     fun enqueueSessionRevocation(context: Context) {
         val constraints = Constraints.Builder()
@@ -36,7 +38,21 @@ object SyncScheduler {
         WorkManager.getInstance(context).cancelUniqueWork(PERIODIC_NAME)
     }
 
-    fun enqueue(context: Context) {
+    @Synchronized
+    fun enqueue(context: Context, minimumIntervalMillis: Long = 0L) {
+        if (minimumIntervalMillis > 0L) {
+            val prefs = context.applicationContext.getSharedPreferences(
+                PREFS_NAME,
+                Context.MODE_PRIVATE
+            )
+            val now = System.currentTimeMillis()
+            val previous = prefs.getLong(LAST_ENQUEUE_AT, 0L)
+            if (previous > 0L && now >= previous && now - previous < minimumIntervalMillis) {
+                return
+            }
+            prefs.edit().putLong(LAST_ENQUEUE_AT, now).apply()
+        }
+
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(NetworkType.CONNECTED)
             .build()
