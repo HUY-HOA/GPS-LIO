@@ -52,6 +52,18 @@ object ApiClient {
         result.getJSONObject("user")
     }
 
+    suspend fun revokeSession(context: Context, token: String): JSONObject =
+        withContext(Dispatchers.IO) {
+            require(token.isNotBlank()) { "Thiếu phiên đăng nhập cần thu hồi" }
+            request(
+                context = context,
+                path = "/auth/logout",
+                method = "POST",
+                token = token,
+                body = JSONObject()
+            )
+        }
+
     suspend fun registerCurrentDevice(context: Context): JSONObject =
         withContext(Dispatchers.IO) {
             request(
