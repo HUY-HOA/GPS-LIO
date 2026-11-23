@@ -18,7 +18,7 @@ Không có Firebase Cloud Messaging hoặc dịch vụ push tương đương. An
 ## Thành phần
 
 - Workers: REST API, xác thực Google ID token, phân quyền và kiểm tra quyền chia sẻ.
-- D1: tài khoản, thiết bị, quyền chia sẻ, vị trí, vùng địa lý.
+- D1: tài khoản (Gmail, tên hiển thị, ảnh hồ sơ Google), thiết bị, quyền chia sẻ, vị trí, vùng địa lý.
 - Durable Objects: WebSocket phát vị trí mới tới các người đang có quyền xem.
 - R2: chưa bật ở giai đoạn đầu; sẽ dùng cho tệp xuất/backup khi cấu hình bucket.
 
