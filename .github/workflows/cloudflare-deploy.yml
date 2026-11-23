@@ -52,12 +52,17 @@ jobs:
       - name: Verify deployed public legal pages
         run: |
           set -euo pipefail
+          terms_file="$(mktemp)"
+          privacy_file="$(mktemp)"
+          trap 'rm -f "$terms_file" "$privacy_file"' EXIT
           curl --fail --silent --show-error --retry 5 --retry-delay 3 --retry-all-errors \
-            https://gps-lio.gps-lio.workers.dev/terms \
-            | grep -qi "Nghiên cứu, phát triển và kiểm thử bảo mật"
+            --output "$terms_file" \
+            https://gps-lio.gps-lio.workers.dev/terms
+          grep -qi "Nghiên cứu, phát triển và kiểm thử bảo mật" "$terms_file"
           curl --fail --silent --show-error --retry 5 --retry-delay 3 --retry-all-errors \
-            https://gps-lio.gps-lio.workers.dev/privacy \
-            | grep -qi "Nghiên cứu, chẩn đoán và sửa lỗi bảo mật"
+            --output "$privacy_file" \
+            https://gps-lio.gps-lio.workers.dev/privacy
+          grep -qi "Nghiên cứu, chẩn đoán và sửa lỗi bảo mật" "$privacy_file"
 
       - name: Verify deployed Worker health endpoint
         run: |
