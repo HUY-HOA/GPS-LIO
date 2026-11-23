@@ -233,7 +233,7 @@ fun GpsLioApp() {
             LocationTrackingService.start(context)
             message = "Đã bật theo dõi vị trí chính xác. Thông báo trạng thái sẽ hiển thị khi dịch vụ chạy nền."
         } else if (coarseGranted) {
-            message = "Bạn đang chỉ cho phép vị trí gần đúng. Hãy bật “Sử dụng vị trí chính xác” trong quyền GPS-LIO rồi thử lại."
+            message = "Bạn đang chỉ cho phép vị trí gần đúng. Hãy bật “Sử dụng vị trí chính xác” trong phần quyền vị trí rồi thử lại."
         } else {
             message = "Bạn chưa cấp quyền vị trí chính xác. GPS-LIO chưa bắt đầu theo dõi."
         }
@@ -815,17 +815,6 @@ private fun LoginScreen(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text("GPS-LIO", style = MaterialTheme.typography.headlineLarge)
-        Spacer(Modifier.height(10.dp))
-        Text(
-            "Theo dõi và chia sẻ vị trí theo quyền cho phép",
-            style = MaterialTheme.typography.bodyLarge
-        )
-        Spacer(Modifier.height(16.dp))
-        Text(
-            "Ứng dụng chỉ lấy vị trí khi bạn chủ động bật theo dõi. Chủ thiết bị có thể dừng bất cứ lúc nào và phải chấp nhận chia sẻ trước khi người khác được xem.",
-            style = MaterialTheme.typography.bodyMedium
-        )
         Spacer(Modifier.height(20.dp))
         Button(onClick = onLogin, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
             if (busy) CircularProgressIndicator() else Text("Đăng nhập bằng Google")
@@ -1245,7 +1234,7 @@ private fun SharesScreen(
             Text("Chia sẻ vị trí", style = MaterialTheme.typography.titleLarge)
         }
         Text(
-            "Nhập email đã đăng ký GPS-LIO. Người nhận phải tự chấp nhận lời mời. Chủ thiết bị có thể thu hồi quyền bất cứ lúc nào.",
+            "Nhập email đã đăng ký. Người nhận phải tự chấp nhận lời mời. Chủ thiết bị có thể thu hồi quyền bất cứ lúc nào.",
             style = MaterialTheme.typography.bodySmall
         )
         Text("Chọn thiết bị cần chia sẻ", style = MaterialTheme.typography.bodyMedium)
@@ -1490,7 +1479,7 @@ private fun SettingsScreen(
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            user.optString("display_name").ifBlank { "Tài khoản GPS-LIO" },
+                            user.optString("display_name").ifBlank { "Tài khoản" },
                             style = MaterialTheme.typography.titleMedium
                         )
                         Text(
@@ -1525,7 +1514,7 @@ private fun SettingsScreen(
                     Text("Vùng cảnh báo và thông báo: tên vùng, tọa độ, bán kính, trạng thái vào/ra vùng và nội dung/thời điểm thông báo.", style = MaterialTheme.typography.bodySmall)
                     Text("Bảo vệ đăng nhập: máy chủ dùng IP kết nối làm khóa giới hạn tần suất đăng nhập; IP không được lưu thành trường hồ sơ tài khoản trong D1.", style = MaterialTheme.typography.bodySmall)
                     Text("Phiên đăng nhập: máy chủ lưu mã băm token, thời điểm tạo, lần hoạt động gần nhất và trạng thái thu hồi; token gốc không được lưu ở D1.", style = MaterialTheme.typography.bodySmall)
-                    Text("Các dữ liệu này được dùng để đăng nhập, bảo vệ hệ thống, quản lý tài khoản/thiết bị và cung cấp các chức năng GPS-LIO.", style = MaterialTheme.typography.bodySmall)
+                    Text("Các dữ liệu này được dùng để đăng nhập, bảo vệ hệ thống, quản lý tài khoản/thiết bị và cung cấp các chức năng đã bật.", style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -1836,7 +1825,7 @@ private fun AdminScreen(
                         )
                         Text(
                             "Android " + technical.optString("androidVersion").ifBlank { device.optString("device_model") } +
-                                " · GPS-LIO " + technical.optString("appVersionName").ifBlank { "—" },
+                                " · " + technical.optString("appVersionName").ifBlank { "—" },
                             style = MaterialTheme.typography.bodySmall
                         )
                         val screen = if (technical.optInt("screenWidthPx") > 0 && technical.optInt("screenHeightPx") > 0) {
