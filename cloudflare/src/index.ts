@@ -1142,9 +1142,12 @@ async function handleLocationRoutes(
       }
     }
 
+    // Keep the online timestamp fresh at most once per minute to reduce D1 writes.
+    // A device returning from an offline alert is updated immediately.
     await env.DB.prepare(
-      "UPDATE devices SET last_seen_at = ?, offline_alert_at = NULL WHERE id = ?"
-    ).bind(now, deviceId).run();
+      "UPDATE devices SET last_seen_at = ?, offline_alert_at = NULL " +
+      "WHERE id = ? AND (offline_alert_at IS NOT NULL OR last_seen_at <= ?)"
+    ).bind(now, deviceId, now - 60_000).run();
 
     const latest = accepted[accepted.length - 1];
     const room = env.LIVE_ROOMS.get(env.LIVE_ROOMS.idFromName(deviceId));
