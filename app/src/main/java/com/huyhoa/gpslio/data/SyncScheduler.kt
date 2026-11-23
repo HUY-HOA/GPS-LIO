@@ -14,6 +14,23 @@ import java.util.concurrent.TimeUnit
 object SyncScheduler {
     private const val ONE_TIME_NAME = "gps_lio_location_sync"
     private const val PERIODIC_NAME = "gps_lio_periodic_sync"
+    private const val SESSION_REVOCATION_NAME = "gps_lio_session_revocation"
+
+    fun enqueueSessionRevocation(context: Context) {
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .build()
+        val request = OneTimeWorkRequestBuilder<LocationSyncWorker>()
+            .setConstraints(constraints)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .build()
+
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            SESSION_REVOCATION_NAME,
+            ExistingWorkPolicy.REPLACE,
+            request
+        )
+    }
 
     fun enqueue(context: Context) {
         val constraints = Constraints.Builder()
