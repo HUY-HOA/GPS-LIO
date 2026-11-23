@@ -9,6 +9,7 @@ import java.util.UUID
 object DeviceStore {
     private const val PREFS = "gps_lio_device"
     private const val ID_KEY_PREFIX = "installation_id_"
+    private const val REGISTERED_KEY_PREFIX = "registered_"
     private const val INVALID_ANDROID_ID = "9774d56d682e549c"
 
     private fun accountKey(context: Context): String {
@@ -34,6 +35,20 @@ object DeviceStore {
             .putString(accountKey(context), id)
             .apply()
     }
+
+    fun isRegistered(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(registeredKey(context), false)
+
+    fun markRegistered(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(registeredKey(context), true)
+            .apply()
+    }
+
+    private fun registeredKey(context: Context): String =
+        REGISTERED_KEY_PREFIX + accountKey(context).removePrefix(ID_KEY_PREFIX)
 
     /**
      * Stable, app- and account-scoped pseudonymous key.
