@@ -126,7 +126,6 @@ private const val TAB_GROUPS = 5
 private const val TAB_ADMIN = 6
 private const val TAB_MORE = 7
 private const val TAB_SETTINGS = 8
-private const val TAB_ACCOUNT_DATA = 9
 
 private const val UI_PREFERENCES = "gps_lio_ui_preferences"
 private const val KEY_MAP_THEME = "map_theme"
@@ -427,8 +426,7 @@ fun GpsLioApp() {
                                 selectedTab == TAB_GEOFENCES ||
                                 selectedTab == TAB_GROUPS ||
                                 selectedTab == TAB_ADMIN ||
-                                selectedTab == TAB_SETTINGS ||
-                                selectedTab == TAB_ACCOUNT_DATA
+                                selectedTab == TAB_SETTINGS
                             ) TAB_MORE else selectedTab
                             tabs.forEach { item ->
                                 NavigationBarItem(
@@ -460,7 +458,6 @@ fun GpsLioApp() {
                             TAB_GROUPS -> "Nhóm"
                             TAB_ADMIN -> "Quản trị"
                             TAB_SETTINGS -> "Cài đặt"
-                            TAB_ACCOUNT_DATA -> "Thông tin tài khoản"
                             else -> "Tiện ích"
                         }
                         if (selectedTab == TAB_HISTORY) {
@@ -475,7 +472,7 @@ fun GpsLioApp() {
                                 Spacer(Modifier.width(7.dp))
                                 Text(pageTitle, style = MaterialTheme.typography.titleSmall)
                                 Spacer(Modifier.weight(1f))
-                                IconButton(onClick = { selectedTab = TAB_ACCOUNT_DATA }) {
+                                IconButton(onClick = { selectedTab = TAB_SETTINGS }) {
                                     Icon(Icons.Outlined.Person, contentDescription = "Thông tin tài khoản")
                                 }
                             }
@@ -798,7 +795,7 @@ fun GpsLioApp() {
                                     onOpenSettings = { selectedTab = TAB_SETTINGS }
                                 )
                                 TAB_SETTINGS -> SettingsScreen(
-                                    email = loggedUser?.optString("email").orEmpty(),
+                                    user = loggedUser ?: JSONObject(),
                                     mapThemeMode = mapThemeMode,
                                     onMapThemeChange = { selectedMode ->
                                         mapThemeMode = selectedMode
@@ -821,9 +818,6 @@ fun GpsLioApp() {
                                                 "Đã đăng xuất trên máy; chưa lưu được yêu cầu thu hồi phiên máy chủ."
                                         }
                                     }
-                                )
-                                TAB_ACCOUNT_DATA -> AccountDataScreen(
-                                    user = loggedUser ?: JSONObject()
                                 )
                             }
                         }
@@ -1360,74 +1354,6 @@ private fun SharesScreen(
 
 
 @Composable
-private fun AccountDataScreen(
-    user: JSONObject
-) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        item {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    GoogleAvatar(
-                        photoUrl = user.optString("picture_url"),
-                        size = 60.dp
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Column {
-                        Text(
-                            user.optString("display_name").ifBlank { "Tài khoản GPS-LIO" },
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        Text(user.optString("email"), style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
-        }
-        item {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Text("Thông tin tài khoản", style = MaterialTheme.typography.titleMedium)
-                    Text("Mã tài khoản: " + user.optString("id"), style = MaterialTheme.typography.bodySmall)
-                    Text(
-                        "Vai trò: " + if (user.optString("role") == "OWNER") "Chủ sở hữu" else "Người dùng",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Text("Tạo tài khoản: " + gpsFormatTimestamp(user.optLong("created_at")), style = MaterialTheme.typography.bodySmall)
-                    Text("Đăng nhập gần nhất: " + gpsFormatTimestamp(user.optLong("last_login_at")), style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        }
-        item {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text("Dữ liệu hệ thống lưu", style = MaterialTheme.typography.titleMedium)
-                    Text("Hồ sơ Google: ảnh đại diện, họ tên và địa chỉ Gmail.", style = MaterialTheme.typography.bodySmall)
-                    Text("Quản lý thiết bị: mã nhận diện riêng dạng băm theo ứng dụng, tài khoản và thiết bị; tên thiết bị, model, thời điểm đăng ký và lần kết nối gần nhất. Mã Android gốc không được gửi lên máy chủ.", style = MaterialTheme.typography.bodySmall)
-                    Text("Dữ liệu GPS: tọa độ, thời điểm ghi nhận và độ chính xác; chỉ phát sinh khi bạn bật theo dõi và cấp quyền vị trí cần thiết.", style = MaterialTheme.typography.bodySmall)
-                    Text("Chia sẻ và nhóm: email người gửi/nhận, trạng thái và quyền chia sẻ, tên nhóm, lời mời thành viên và thiết bị được xếp vào nhóm.", style = MaterialTheme.typography.bodySmall)
-                    Text("Vùng cảnh báo và thông báo: tên vùng, tọa độ, bán kính, trạng thái vào/ra vùng và nội dung/thời điểm thông báo.", style = MaterialTheme.typography.bodySmall)
-                    Text("Bảo vệ đăng nhập: máy chủ dùng IP kết nối làm khóa giới hạn tần suất đăng nhập; IP không được lưu thành trường hồ sơ tài khoản trong D1.", style = MaterialTheme.typography.bodySmall)
-                    Text("Phiên đăng nhập: máy chủ lưu mã băm token, thời điểm tạo, lần hoạt động gần nhất và trạng thái thu hồi; token gốc không được lưu ở D1.", style = MaterialTheme.typography.bodySmall)
-                    Text("Các dữ liệu này được dùng để đăng nhập, bảo vệ hệ thống, quản lý tài khoản/thiết bị và cung cấp các chức năng GPS-LIO.", style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun GoogleAvatar(
     photoUrl: String,
     size: Dp
@@ -1485,7 +1411,7 @@ private fun gpsFormatTimestamp(value: Long): String {
 
 @Composable
 private fun SettingsScreen(
-    email: String,
+    user: JSONObject,
     mapThemeMode: String,
     onMapThemeChange: (String) -> Unit,
     onSignOut: () -> Unit
@@ -1495,6 +1421,67 @@ private fun SettingsScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    GoogleAvatar(
+                        photoUrl = user.optString("picture_url"),
+                        size = 60.dp
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            user.optString("display_name").ifBlank { "Tài khoản GPS-LIO" },
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            user.optString("email"),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Text(
+                            if (user.optString("role") == "OWNER") "Chủ sở hữu" else "Người dùng",
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                }
+            }
+        }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Text("Thông tin tài khoản Google", style = MaterialTheme.typography.titleMedium)
+                    Text("Mã tài khoản: " + user.optString("id"), style = MaterialTheme.typography.bodySmall)
+                    Text("Họ tên: " + user.optString("display_name"), style = MaterialTheme.typography.bodySmall)
+                    Text("Gmail: " + user.optString("email"), style = MaterialTheme.typography.bodySmall)
+                    Text("Tạo tài khoản: " + gpsFormatTimestamp(user.optLong("created_at")), style = MaterialTheme.typography.bodySmall)
+                    Text("Đăng nhập gần nhất: " + gpsFormatTimestamp(user.optLong("last_login_at")), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text("Dữ liệu hệ thống lưu", style = MaterialTheme.typography.titleMedium)
+                    Text("Hồ sơ Google: ảnh đại diện, họ tên và địa chỉ Gmail.", style = MaterialTheme.typography.bodySmall)
+                    Text("Quản lý thiết bị: mã nhận diện riêng dạng băm theo ứng dụng, tài khoản và thiết bị; tên thiết bị, model, thời điểm đăng ký và lần kết nối gần nhất. Mã Android gốc không được gửi lên máy chủ.", style = MaterialTheme.typography.bodySmall)
+                    Text("Dữ liệu GPS: tọa độ, thời điểm ghi nhận và độ chính xác; chỉ phát sinh khi bạn bật theo dõi và cấp quyền vị trí cần thiết.", style = MaterialTheme.typography.bodySmall)
+                    Text("Chia sẻ và nhóm: email người gửi/nhận, trạng thái và quyền chia sẻ, tên nhóm, lời mời thành viên và thiết bị được xếp vào nhóm.", style = MaterialTheme.typography.bodySmall)
+                    Text("Vùng cảnh báo và thông báo: tên vùng, tọa độ, bán kính, trạng thái vào/ra vùng và nội dung/thời điểm thông báo.", style = MaterialTheme.typography.bodySmall)
+                    Text("Bảo vệ đăng nhập: máy chủ dùng IP kết nối làm khóa giới hạn tần suất đăng nhập; IP không được lưu thành trường hồ sơ tài khoản trong D1.", style = MaterialTheme.typography.bodySmall)
+                    Text("Phiên đăng nhập: máy chủ lưu mã băm token, thời điểm tạo, lần hoạt động gần nhất và trạng thái thu hồi; token gốc không được lưu ở D1.", style = MaterialTheme.typography.bodySmall)
+                    Text("Các dữ liệu này được dùng để đăng nhập, bảo vệ hệ thống, quản lý tài khoản/thiết bị và cung cấp các chức năng GPS-LIO.", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
         item {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1520,11 +1507,8 @@ private fun SettingsScreen(
                         )
                     }
                     Text(
-                        if (mapThemeMode == MAP_THEME_DARK) {
-                            "Đang dùng bản đồ tối."
-                        } else {
-                            "Đang dùng bản đồ sáng."
-                        },
+                        if (mapThemeMode == MAP_THEME_DARK) "Đang dùng bản đồ tối."
+                        else "Đang dùng bản đồ sáng.",
                         style = MaterialTheme.typography.labelSmall
                     )
                 }
@@ -1538,7 +1522,6 @@ private fun SettingsScreen(
                         Spacer(Modifier.width(8.dp))
                         Text("Tài khoản", style = MaterialTheme.typography.titleMedium)
                     }
-                    Text(email, style = MaterialTheme.typography.bodyMedium)
                     Text(
                         "GPS-LIO không tự bật theo dõi khi bạn chưa chủ động cho phép.",
                         style = MaterialTheme.typography.bodySmall
