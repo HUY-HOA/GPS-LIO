@@ -2,6 +2,12 @@ package com.huyhoa.gpslio.map
 
 import android.content.Context
 import android.graphics.Color as AndroidColor
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
 import android.os.Bundle
 import android.view.Gravity
 import androidx.compose.runtime.Composable
@@ -18,8 +24,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.huyhoa.gpslio.location.LocationFix
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.maplibre.android.MapLibre
 import org.maplibre.android.annotations.Marker
+import org.maplibre.android.annotations.IconFactory
 import org.maplibre.android.annotations.MarkerOptions
 import org.maplibre.android.annotations.Polyline
 import org.maplibre.android.annotations.PolylineOptions
@@ -29,6 +38,8 @@ import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
+import java.net.URL
+import kotlin.math.max
 
 private const val LIBERTY_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"
 private const val DARK_STYLE_URL = "https://tiles.openfreemap.org/styles/dark"
@@ -40,6 +51,7 @@ fun LibertyMap(
     remotePoints: List<RemoteMapPoint>,
     recenterRequest: Int,
     modifier: Modifier = Modifier,
+    currentUserPictureUrl: String = "",
     historyRoute: List<HistoryRoutePoint> = emptyList()
 ) {
     val context = LocalContext.current
@@ -47,7 +59,11 @@ fun LibertyMap(
     val mapView = remember(context) { createMapView(context) }
     var mapInstance by remember { mutableStateOf<MapLibreMap?>(null) }
     var userMarker by remember { mutableStateOf<Marker?>(null) }
+    var userMarkerIconKey by remember { mutableStateOf<String?>(null) }
+    var currentAvatarBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var remoteMarkers by remember { mutableStateOf<Map<String, Marker>>(emptyMap()) }
+    var remoteMarkerIconKeys by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var remoteAvatarBitmaps by remember { mutableStateOf<Map<String, Bitmap>>(emptyMap()) }
     var historyPolylines by remember { mutableStateOf<List<Polyline>>(emptyList()) }
     var historyMarkers by remember { mutableStateOf<List<Marker>>(emptyList()) }
     var firstFixHandled by remember { mutableStateOf(false) }
@@ -87,6 +103,25 @@ fun LibertyMap(
         mapInstance?.setStyle(styleUrl(darkMode))
     }
 
+    LaunchedEffect(currentUserPictureUrl) {
+        currentAvatarBitmap = null
+        if (currentUserPictureUrl.isNotBlank()) {
+            currentAvatarBitmap = loadGoogleAvatarBitmap(currentUserPictureUrl)
+        }
+    }
+
+    val remoteAvatarUrls = remotePoints.map { it.pictureUrl }.filter { it.isNotBlank() }.toSet()
+    LaunchedEffect(remoteAvatarUrls) {
+        val missing = remoteAvatarUrls.filter {
+            it !in remoteAvatarBitmaps && MarkerAvatarCache.get(it) == null
+        }
+        val loaded = mutableMapOf<String, Bitmap>()
+        missing.forEach { url ->
+            loadGoogleAvatarBitmap(url)?.let { loaded[url] = it }
+        }
+        if (loaded.isNotEmpty()) remoteAvatarBitmaps = remoteAvatarBitmaps + loaded
+    }
+
     LaunchedEffect(recenterRequest, lastFix, mapInstance) {
         if (recenterRequest == 0) return@LaunchedEffect
         val fix = lastFix ?: return@LaunchedEffect
@@ -99,20 +134,26 @@ fun LibertyMap(
         )
     }
 
-    LaunchedEffect(lastFix, mapInstance) {
+    LaunchedEffect(lastFix, mapInstance, currentUserPictureUrl, currentAvatarBitmap) {
         val fix = lastFix ?: return@LaunchedEffect
         val map = mapInstance ?: return@LaunchedEffect
         val point = LatLng(fix.latitude, fix.longitude)
-
         val markerText = "Sai số ước tính: " + fix.accuracyMeters + " m"
+        val iconKey = currentUserPictureUrl + "#" + (currentAvatarBitmap != null)
         val existingMarker = userMarker
-        if (existingMarker == null) {
+        if (existingMarker == null || userMarkerIconKey != iconKey) {
+            if (existingMarker != null) map.removeMarker(existingMarker)
+            val avatarIcon = IconFactory.getInstance(context).fromBitmap(
+                createAvatarMarkerBitmap(currentAvatarBitmap)
+            )
             userMarker = map.addMarker(
                 MarkerOptions()
                     .position(point)
-                    .title("Vị trí thiết bị này")
+                    .title("Vị trí của tôi")
                     .snippet(markerText)
+                    .icon(avatarIcon)
             )
+            userMarkerIconKey = iconKey
         } else if (
             existingMarker.position.latitude != point.latitude ||
             existingMarker.position.longitude != point.longitude ||
@@ -202,37 +243,48 @@ fun LibertyMap(
         }
     }
 
-    LaunchedEffect(remotePoints, mapInstance) {
+    LaunchedEffect(remotePoints, remoteAvatarBitmaps, mapInstance) {
         val map = mapInstance ?: return@LaunchedEffect
         val currentIds = remotePoints.map { it.deviceId }.toSet()
         remoteMarkers.filterKeys { it !in currentIds }.values.forEach { marker ->
             map.removeMarker(marker)
         }
         val nextMarkers = remoteMarkers.filterKeys { it in currentIds }.toMutableMap()
+        val nextIconKeys = remoteMarkerIconKeys.filterKeys { it in currentIds }.toMutableMap()
         remotePoints.forEach { point ->
             val position = LatLng(point.latitude, point.longitude)
-            val snippet = "Cập nhật: " + point.capturedAt
-            val marker = nextMarkers[point.deviceId]
-            if (marker == null) {
-                nextMarkers[point.deviceId] = map.addMarker(
+            val snippet = point.name + " · Cập nhật: " + point.capturedAt
+            val iconKey = point.pictureUrl + "#" +
+                (point.pictureUrl.isNotBlank() && remoteAvatarBitmaps.containsKey(point.pictureUrl))
+            var marker = nextMarkers[point.deviceId]
+            if (marker == null || nextIconKeys[point.deviceId] != iconKey) {
+                if (marker != null) map.removeMarker(marker)
+                val avatarIcon = IconFactory.getInstance(context).fromBitmap(
+                    createAvatarMarkerBitmap(remoteAvatarBitmaps[point.pictureUrl])
+                )
+                marker = map.addMarker(
                     MarkerOptions()
                         .position(position)
-                        .title(point.name)
+                        .title(point.ownerName)
                         .snippet(snippet)
+                        .icon(avatarIcon)
                 )
+                nextMarkers[point.deviceId] = marker
+                nextIconKeys[point.deviceId] = iconKey
             } else if (
                 marker.position.latitude != position.latitude ||
                 marker.position.longitude != position.longitude ||
-                marker.title != point.name ||
+                marker.title != point.ownerName ||
                 marker.snippet != snippet
             ) {
                 marker.position = position
-                marker.title = point.name
+                marker.title = point.ownerName
                 marker.snippet = snippet
                 map.updateMarker(marker)
             }
         }
         remoteMarkers = nextMarkers
+        remoteMarkerIconKeys = nextIconKeys
     }
 
     DisposableEffect(lifecycleOwner, mapView) {
@@ -257,6 +309,97 @@ fun LibertyMap(
             mapView.onDestroy()
         }
     }
+}
+
+private object MarkerAvatarCache {
+    private const val MAX_ENTRIES = 40
+    private val entries = object : LinkedHashMap<String, Bitmap>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>?): Boolean =
+            size > MAX_ENTRIES
+    }
+
+    @Synchronized
+    fun get(url: String): Bitmap? = entries[url]
+
+    @Synchronized
+    fun put(url: String, bitmap: Bitmap) {
+        entries[url] = bitmap
+    }
+}
+
+private suspend fun loadGoogleAvatarBitmap(url: String): Bitmap? = withContext(Dispatchers.IO) {
+    if (!url.startsWith("https://")) return@withContext null
+    MarkerAvatarCache.get(url)?.let { return@withContext it }
+
+    runCatching {
+        val parsed = URL(url)
+        val host = parsed.host.lowercase()
+        require(host == "googleusercontent.com" || host.endsWith(".googleusercontent.com"))
+        val connection = parsed.openConnection()
+        connection.connectTimeout = 5_000
+        connection.readTimeout = 5_000
+        val bitmap = connection.getInputStream().use { BitmapFactory.decodeStream(it) }
+        bitmap?.also { MarkerAvatarCache.put(url, it) }
+    }.getOrNull()
+}
+
+private fun createAvatarMarkerBitmap(source: Bitmap?): Bitmap {
+    val size = 120
+    val center = size / 2f
+    val radius = 51f
+    val output = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(output)
+    val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = AndroidColor.WHITE
+        style = Paint.Style.FILL
+    }
+    canvas.drawCircle(center, center, radius + 7f, borderPaint)
+    val clipPath = Path().apply { addCircle(center, center, radius, Path.Direction.CW) }
+    canvas.save()
+    canvas.clipPath(clipPath)
+
+    if (source != null && source.width > 0 && source.height > 0) {
+        val scale = max((radius * 2f) / source.width, (radius * 2f) / source.height)
+        val width = source.width * scale
+        val height = source.height * scale
+        val destination = RectF(
+            center - width / 2f,
+            center - height / 2f,
+            center + width / 2f,
+            center + height / 2f
+        )
+        canvas.drawBitmap(
+            source,
+            null,
+            destination,
+            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        )
+    } else {
+        val background = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = AndroidColor.rgb(55, 75, 95)
+        }
+        canvas.drawCircle(center, center, radius, background)
+        val silhouette = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = AndroidColor.WHITE
+            style = Paint.Style.FILL
+        }
+        canvas.drawCircle(center, center - 15f, 15f, silhouette)
+        val shoulders = Path().apply {
+            moveTo(center - 34f, center + 39f)
+            cubicTo(center - 31f, center + 8f, center + 31f, center + 8f, center + 34f, center + 39f)
+            close()
+        }
+        canvas.drawPath(shoulders, silhouette)
+    }
+
+    canvas.restore()
+    val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = AndroidColor.rgb(45, 212, 191)
+        style = Paint.Style.STROKE
+        strokeWidth = 6f
+    }
+    canvas.drawCircle(center, center, radius + 2f, ringPaint)
+    return output
 }
 
 private fun routeSegmentColor(point: HistoryRoutePoint): Int {
