@@ -1,3 +1,4 @@
 GOOGLE_CLIENT_ID=replace-with-google-oauth-web-client-id
 SESSION_SECRET=replace-with-a-long-random-secret
 ALLOWED_ORIGIN=*
+OWNER_GOOGLE_SUB=replace-with-google-sub\n

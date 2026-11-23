@@ -264,7 +264,7 @@ fun GpsLioApp() {
                     selectedGroupId = ""
                 }
                 TAB_ADMIN -> {
-                    if (loggedUser?.optString("role") == "admin") {
+                    if (loggedUser?.optString("role") == "OWNER") {
                         adminUsers = ApiClient.adminUsers(context).toObjectList()
                         adminDevices = ApiClient.adminDevices(context).toObjectList()
                     }
@@ -667,7 +667,7 @@ fun GpsLioApp() {
                                     }
                                 )
                                 TAB_MORE -> MoreScreen(
-                                    isAdmin = loggedUser?.optString("role") == "admin",
+                                    isOwner = loggedUser?.optString("role") == "OWNER",
                                     onOpenGeofences = { selectedTab = TAB_GEOFENCES },
                                     onOpenGroups = { selectedTab = TAB_GROUPS },
                                     onOpenAdmin = { selectedTab = TAB_ADMIN },
@@ -1074,7 +1074,7 @@ private fun SettingsScreen(
 
 @Composable
 private fun MoreScreen(
-    isAdmin: Boolean,
+    isOwner: Boolean,
     onOpenGeofences: () -> Unit,
     onOpenGroups: () -> Unit,
     onOpenAdmin: () -> Unit,
@@ -1137,7 +1137,7 @@ private fun MoreScreen(
                 }
             }
         }
-        if (isAdmin) {
+        if (isOwner) {
             item {
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp)) {

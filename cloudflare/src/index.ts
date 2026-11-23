@@ -9,6 +9,8 @@ interface Env {
   DB: D1Database;
   LIVE_ROOMS: DurableObjectNamespace<LiveRoom>;
   GOOGLE_CLIENT_ID: string;
+  OWNER_GOOGLE_SUB?: string;
+  /** Temporary fallback; remove after OWNER_GOOGLE_SUB is configured in Cloudflare. */
   ADMIN_GOOGLE_SUB?: string;
   SESSION_SECRET: string;
   ALLOWED_ORIGIN?: string;
@@ -22,7 +24,18 @@ interface AuthUser {
   id: string;
   email: string;
   display_name: string;
+  role: "CUSTOMER" | "OWNER";
+}
+
+interface StoredAuthUser {
+  id: string;
+  email: string;
+  display_name: string;
   role: "user" | "admin";
+}
+
+function normalizeStoredRole(role: StoredAuthUser["role"]): AuthUser["role"] {
+  return role === "admin" ? "OWNER" : "CUSTOMER";
 }
 
 interface AuthChallengeRow {
@@ -198,9 +211,12 @@ async function authenticate(request: Request, env: Env): Promise<AuthUser | null
     );
     if (!verified.payload.sub) return null;
 
-    return await env.DB.prepare(
+    const storedUser = await env.DB.prepare(
       "SELECT id, email, display_name, role FROM users WHERE id = ?"
-    ).bind(verified.payload.sub).first<AuthUser>();
+    ).bind(verified.payload.sub).first<StoredAuthUser>();
+    return storedUser
+      ? { ...storedUser, role: normalizeStoredRole(storedUser.role) }
+      : null;
   } catch {
     return null;
   }
@@ -321,14 +337,18 @@ async function googleLogin(
   }
 
   const displayName = typeof payload.name === "string" ? payload.name : email;
-  const configuredAdminSub = typeof env.ADMIN_GOOGLE_SUB === "string"
-    ? env.ADMIN_GOOGLE_SUB.trim()
-    : "";
-  const isConfiguredAdmin = configuredAdminSub.length > 0 && googleSub === configuredAdminSub;
+  const configuredOwnerSub =
+    (typeof env.OWNER_GOOGLE_SUB === "string" && env.OWNER_GOOGLE_SUB.trim()) ||
+    (typeof env.ADMIN_GOOGLE_SUB === "string" && env.ADMIN_GOOGLE_SUB.trim()) ||
+    "";
+  const isConfiguredOwner = configuredOwnerSub.length > 0 && googleSub === configuredOwnerSub;
   const existingUser = await env.DB.prepare(
     "SELECT role FROM users WHERE google_sub = ?"
   ).bind(googleSub).first<{ role: "user" | "admin" }>();
-  const role = isConfiguredAdmin || existingUser?.role === "admin" ? "admin" : "user";
+  const role: AuthUser["role"] =
+    isConfiguredOwner || existingUser?.role === "admin" ? "OWNER" : "CUSTOMER";
+  // Keep the existing D1 CHECK constraint intact; normalize legacy storage values at the API boundary.
+  const storedRole: StoredAuthUser["role"] = role === "OWNER" ? "admin" : "user";
 
   await env.DB.prepare(
     "INSERT INTO users (id, google_sub, email, display_name, role, created_at, last_login_at) " +
@@ -340,16 +360,19 @@ async function googleLogin(
     googleSub,
     email,
     displayName,
-    role,
+    storedRole,
     Date.now(),
     Date.now()
   ).run();
 
-  const user = await env.DB.prepare(
+  const storedUser = await env.DB.prepare(
     "SELECT id, email, display_name, role FROM users WHERE google_sub = ?"
-  ).bind(googleSub).first<AuthUser>();
-
-  if (!user) return failure(request, env, "Không tạo được tài khoản", 500);
+  ).bind(googleSub).first<StoredAuthUser>();
+  if (!storedUser) return failure(request, env, "Không tạo được tài khoản", 500);
+  const user: AuthUser = {
+    ...storedUser,
+    role: normalizeStoredRole(storedUser.role)
+  };
 
   return { user, token: await issueSession(user, env) };
 }
@@ -647,12 +670,13 @@ async function handleAdmin(
   url: URL
 ): Promise<Response | null> {
   if (!url.pathname.startsWith("/admin/")) return null;
-  if (user.role !== "admin") return failure(request, env, "Chỉ quản trị viên được xem mục này", 403);
+  if (user.role !== "OWNER") return failure(request, env, "Chỉ chủ sở hữu được xem mục này", 403);
 
   if (url.pathname === "/admin/users" && request.method === "GET") {
     const result = await env.DB.prepare(
-      "SELECT id, email, display_name, role, created_at, last_login_at " +
-      "FROM users ORDER BY created_at DESC LIMIT 500"
+      "SELECT id, email, display_name, " +
+      "CASE role WHEN 'admin' THEN 'OWNER' ELSE 'CUSTOMER' END AS role, " +
+      "created_at, last_login_at FROM users ORDER BY created_at DESC LIMIT 500"
     ).all();
     return response(request, env, { users: result.results });
   }

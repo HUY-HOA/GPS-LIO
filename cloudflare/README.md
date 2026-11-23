@@ -6,11 +6,12 @@ Backend chạy trong Cloudflare account riêng của GPS-LIO. Không sử dụng
 
 Không có Firebase Cloud Messaging hoặc dịch vụ push tương đương. Android hiện lấy thông báo từ API `/notifications` qua WorkManager khi tác vụ đồng bộ chạy hoặc sau khi gửi GPS, rồi hiển thị thông báo cục bộ. Tác vụ nền có thể bị Android trì hoãn; khi ứng dụng bị force-stop, máy chủ không thể tự đánh thức ứng dụng. Các sự kiện bị lỡ sẽ được đồng bộ khi ứng dụng hoạt động trở lại.
 
-## Phân quyền quản trị theo Google ID
+## Phân quyền chủ sở hữu theo Google ID
 
-- Worker dùng secret `ADMIN_GOOGLE_SUB` để xác định Google ID (`sub`) được cấp quyền ADMIN khi khởi tạo hoặc khôi phục quyền.
-- Hồ sơ người dùng trong D1 được tra cứu theo `google_sub`; vai trò ADMIN hiện có tiếp tục gắn với đúng Google ID đó.
-- Email chỉ là thông tin hồ sơ, không còn được dùng để cấp quyền quản trị. Không cần xóa hoặc tạo lại tài khoản, thiết bị, nhóm, lượt chia sẻ hay lịch sử vị trí.
+- Chuẩn chung của cả ba ứng dụng là secret `OWNER_GOOGLE_SUB`, đối chiếu chính xác Google ID (`sub`); email không được dùng để cấp quyền OWNER.
+- Trong giai đoạn chuyển đổi, Worker còn hỗ trợ đọc `ADMIN_GOOGLE_SUB` cũ làm dự phòng. Chỉ xóa secret cũ sau khi đã thêm `OWNER_GOOGLE_SUB`, triển khai thành công và kiểm tra đăng nhập chủ sở hữu.
+- API và ứng dụng GPS-LIO chỉ sử dụng hai vai trò `OWNER` và `CUSTOMER`, giống COC-LIO. AUTU-LIO giữ thêm các vai trò nghiệp vụ riêng như `DEVELOPER`, `DESIGNER` và `REVIEWER`.
+- D1 GPS-LIO hiện giữ giá trị lưu trữ cũ `admin/user` do ràng buộc CHECK đang được các bảng dữ liệu sử dụng; Worker ánh xạ thành `OWNER/CUSTOMER` trước khi trả về API. Không cần xóa hoặc tạo lại tài khoản, thiết bị, nhóm, lượt chia sẻ hay lịch sử vị trí.
 
 ## Thành phần
 
