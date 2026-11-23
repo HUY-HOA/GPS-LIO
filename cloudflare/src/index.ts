@@ -9,6 +9,7 @@ interface Env {
   DB: D1Database;
   LIVE_ROOMS: DurableObjectNamespace<LiveRoom>;
   GOOGLE_CLIENT_ID: string;
+  ADMIN_GOOGLE_SUB?: string;
   SESSION_SECRET: string;
   ALLOWED_ORIGIN?: string;
   RUNTIME_ENV?: string;
@@ -69,7 +70,6 @@ const GOOGLE_JWKS = createRemoteJWKSet(
   new URL("https://www.googleapis.com/oauth2/v3/certs")
 );
 
-const ADMIN_EMAIL = "phunghuyhoahkb@gmail.com";
 const MAX_BATCH_SIZE = 100;
 const MAX_HISTORY_PAGE = 500;
 
@@ -216,7 +216,14 @@ async function googleLogin(
 
     const now = Date.now();
     const displayName = typeof payload.name === "string" ? payload.name : email;
-    const role = email === ADMIN_EMAIL ? "admin" : "user";
+    const configuredAdminSub = typeof env.ADMIN_GOOGLE_SUB === "string"
+      ? env.ADMIN_GOOGLE_SUB.trim()
+      : "";
+    const isConfiguredAdmin = configuredAdminSub.length > 0 && googleSub === configuredAdminSub;
+    const existingUser = await env.DB.prepare(
+      "SELECT role FROM users WHERE google_sub = ?"
+    ).bind(googleSub).first<{ role: "user" | "admin" }>();
+    const role = isConfiguredAdmin || existingUser?.role === "admin" ? "admin" : "user";
 
     await env.DB.prepare(
       "INSERT INTO users (id, google_sub, email, display_name, role, created_at, last_login_at) " +
