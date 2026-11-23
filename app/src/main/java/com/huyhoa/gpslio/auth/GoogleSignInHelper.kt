@@ -8,7 +8,8 @@ import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 
 object GoogleSignInHelper {
-    suspend fun getIdToken(context: Context): String {
+    suspend fun getIdToken(context: Context, nonce: String): String {
+        require(nonce.isNotBlank()) { "Thiếu mã xác thực đăng nhập từ máy chủ" }
         val serverClientId = context.getString(
             com.huyhoa.gpslio.R.string.default_web_client_id
         )
@@ -23,6 +24,7 @@ object GoogleSignInHelper {
             .setServerClientId(serverClientId)
             .setFilterByAuthorizedAccounts(false)
             .setAutoSelectEnabled(false)
+            .setNonce(nonce)
             .build()
 
         val request = GetCredentialRequest.Builder()
