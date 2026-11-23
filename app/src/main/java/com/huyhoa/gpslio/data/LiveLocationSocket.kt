@@ -29,6 +29,9 @@ class LiveLocationSocket(
     @Volatile private var closedByClient = false
     private var reconnectAttempts = 0
 
+    val isClosed: Boolean
+        get() = closedByClient
+
     private val reconnectRunnable = Runnable { connectInternal() }
 
     fun connect() {
