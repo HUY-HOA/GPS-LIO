@@ -28,7 +28,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccessTime
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -46,6 +48,8 @@ import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Route
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Sync
@@ -82,6 +86,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -444,53 +449,77 @@ fun GpsLioApp() {
                             .fillMaxSize()
                             .padding(padding)
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            val pageTitle = when (selectedTab) {
-                                TAB_MAP -> "Bản đồ"
-                                TAB_DEVICES -> "Thiết bị"
-                                TAB_SHARES -> "Chia sẻ vị trí"
-                                TAB_HISTORY -> "Lịch sử di chuyển"
-                                TAB_GEOFENCES -> "Vùng cảnh báo"
-                                TAB_GROUPS -> "Nhóm"
-                                TAB_ADMIN -> "Quản trị"
-                                TAB_SETTINGS -> "Cài đặt"
-                                TAB_ACCOUNT_DATA -> "Thông tin tài khoản"
-                                else -> "Tiện ích"
-                            }
+                        val pageTitle = when (selectedTab) {
+                            TAB_MAP -> "Bản đồ"
+                            TAB_DEVICES -> "Thiết bị"
+                            TAB_SHARES -> "Chia sẻ vị trí"
+                            TAB_HISTORY -> "Lịch sử di chuyển"
+                            TAB_GEOFENCES -> "Vùng cảnh báo"
+                            TAB_GROUPS -> "Nhóm"
+                            TAB_ADMIN -> "Quản trị"
+                            TAB_SETTINGS -> "Cài đặt"
+                            TAB_ACCOUNT_DATA -> "Thông tin tài khoản"
+                            else -> "Tiện ích"
+                        }
+                        if (selectedTab == TAB_MAP || selectedTab == TAB_HISTORY) {
                             Row(
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(42.dp)
+                                    .padding(horizontal = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                GoogleAvatar(
-                                    photoUrl = loggedUser?.optString("picture_url").orEmpty(),
-                                    size = 42.dp
+                                Icon(
+                                    if (selectedTab == TAB_MAP) Icons.Outlined.Map else Icons.Outlined.History,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(19.dp)
                                 )
-                                Spacer(Modifier.width(10.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        loggedUser?.optString("display_name").orEmpty()
-                                            .ifBlank { "Tài khoản GPS-LIO" },
-                                        style = MaterialTheme.typography.titleMedium,
-                                        maxLines = 1
-                                    )
-                                    Text(
-                                        loggedUser?.optString("email").orEmpty(),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        maxLines = 1
-                                    )
-                                    Text(pageTitle, style = MaterialTheme.typography.labelSmall)
+                                Spacer(Modifier.width(8.dp))
+                                Text(pageTitle, style = MaterialTheme.typography.titleSmall)
+                                Spacer(Modifier.weight(1f))
+                                IconButton(onClick = { selectedTab = TAB_ACCOUNT_DATA }) {
+                                    Icon(Icons.Outlined.Person, contentDescription = "Thông tin tài khoản")
                                 }
                             }
-                            IconButton(onClick = { selectedTab = TAB_ACCOUNT_DATA }) {
-                                Icon(Icons.Outlined.ErrorOutline, contentDescription = "Thông tin dữ liệu")
+                        } else {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    GoogleAvatar(
+                                        photoUrl = loggedUser?.optString("picture_url").orEmpty(),
+                                        size = 42.dp
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            loggedUser?.optString("display_name").orEmpty()
+                                                .ifBlank { "Tài khoản GPS-LIO" },
+                                            style = MaterialTheme.typography.titleMedium,
+                                            maxLines = 1
+                                        )
+                                        Text(
+                                            loggedUser?.optString("email").orEmpty(),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            maxLines = 1
+                                        )
+                                        Text(pageTitle, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                                IconButton(onClick = { selectedTab = TAB_ACCOUNT_DATA }) {
+                                    Icon(Icons.Outlined.ErrorOutline, contentDescription = "Thông tin dữ liệu")
+                                }
                             }
                         }
+
+                        if (message.isNotBlank()) {
 
                         if (message.isNotBlank()) {
                             Text(
@@ -981,7 +1010,9 @@ private fun CurrentGpsAddressLabel(
             !address.isNullOrBlank() -> address!!
             else -> "Chưa xác định được địa chỉ (cần kết nối mạng hoặc dữ liệu bản đồ)"
         },
-        style = style
+        style = style,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
     )
 }
 
@@ -996,113 +1027,151 @@ private fun MapScreen(
     onStop: () -> Unit
 ) {
     var recenterRequest by remember { mutableStateOf(0) }
-    val accuracyLabel = when {
-        lastFix == null -> "Đang chờ vị trí GPS"
-        lastFix.accuracyMeters <= 20 -> "Độ chính xác tốt"
-        lastFix.accuracyMeters <= 50 -> "Độ chính xác trung bình"
-        else -> "Tín hiệu GPS yếu"
-    }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        // Current location and tracking information sits above the map.
-        Card(
+    Box(modifier = Modifier.fillMaxSize()) {
+        LibertyMap(
+            darkMode = mapDarkMode,
+            lastFix = lastFix,
+            remotePoints = remotePoints,
+            recenterRequest = recenterRequest,
+            modifier = Modifier.fillMaxSize()
+        )
+
+        Surface(
             modifier = Modifier
+                .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .padding(8.dp),
+            color = Color(0xE6161616),
+            shape = RoundedCornerShape(14.dp),
+            shadowElevation = 4.dp
         ) {
-            Column(modifier = Modifier.padding(14.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            if (tracking) Icons.Outlined.GpsFixed else Icons.Outlined.LocationOn,
-                            contentDescription = null
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            if (tracking) "Đang theo dõi" else "Theo dõi đang tắt",
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                    }
-                    Text(
-                        if (tracking) "ĐANG BẬT" else "ĐANG TẮT",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (tracking) MaterialTheme.colorScheme.primary
+            Column(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        if (tracking) Icons.Outlined.GpsFixed else Icons.Outlined.LocationOn,
+                        contentDescription = null,
+                        modifier = Modifier.size(17.dp),
+                        tint = if (tracking) MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                }
-                Text(status, style = MaterialTheme.typography.bodySmall)
-                if (lastFix != null) {
-                    Text("Địa chỉ hiện tại", style = MaterialTheme.typography.labelSmall)
-                    CurrentGpsAddressLabel(
-                        latitude = lastFix.latitude,
-                        longitude = lastFix.longitude,
-                        style = MaterialTheme.typography.bodyMedium
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        if (tracking) "Theo dõi đang bật" else "Theo dõi đang tắt",
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1
                     )
+                    Spacer(Modifier.width(8.dp))
+                    Icon(
+                        Icons.Outlined.Sync,
+                        contentDescription = "Trạng thái cập nhật",
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(Modifier.width(3.dp))
+                    Text(
+                        status.ifBlank { "Chưa có trạng thái" },
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (lastFix != null) {
+                        Text(
+                            "±${lastFix.accuracyMeters.toInt()} m",
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
                 }
-                Text(accuracyLabel, style = MaterialTheme.typography.bodySmall)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Outlined.LocationOn,
+                        contentDescription = "Địa chỉ hiện tại",
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    if (lastFix != null) {
+                        CurrentGpsAddressLabel(
+                            latitude = lastFix.latitude,
+                            longitude = lastFix.longitude,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    } else {
+                        Text(
+                            "Đang chờ vị trí GPS",
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
+                    if (remotePoints.isNotEmpty()) {
+                        Icon(
+                            Icons.Outlined.Group,
+                            contentDescription = "Thiết bị đang chia sẻ",
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(Modifier.width(3.dp))
+                        Text(
+                            "${remotePoints.size} thiết bị",
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                }
                 if (lastFix != null) {
                     Text(
-                        "Sai số khoảng " + lastFix.accuracyMeters.toInt() + " m",
-                        style = MaterialTheme.typography.bodySmall
+                        "Cập nhật lúc " + DateFormat.getTimeInstance(
+                            DateFormat.SHORT,
+                            Locale.forLanguageTag("vi-VN")
+                        ).format(Date(lastFix.capturedAtMillis)),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Text(
-                    "Thiết bị khác đang hiển thị: " + remotePoints.size,
-                    style = MaterialTheme.typography.labelSmall
-                )
-                Text(
-                    "Bản đồ OpenFreeMap · © OpenStreetMap",
-                    style = MaterialTheme.typography.labelSmall
-                )
             }
         }
 
-        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            LibertyMap(
-                darkMode = mapDarkMode,
-                lastFix = lastFix,
-                remotePoints = remotePoints,
-                recenterRequest = recenterRequest,
-                modifier = Modifier.fillMaxSize()
-            )
-        }
-
-        // Recenter control is a compact icon-only button below the map.
-        Row(
+        Surface(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.End
+                .align(Alignment.BottomCenter)
+                .padding(10.dp),
+            color = Color(0xE6161616),
+            shape = RoundedCornerShape(28.dp),
+            shadowElevation = 5.dp
         ) {
-            IconButton(
-                onClick = { recenterRequest += 1 },
-                enabled = lastFix != null
+            Row(
+                modifier = Modifier.padding(horizontal = 5.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    Icons.Outlined.MyLocation,
-                    contentDescription = "Tìm vị trí hiện tại"
-                )
+                Button(
+                    onClick = if (tracking) onStop else onStart,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 7.dp)
+                ) {
+                    Icon(
+                        if (tracking) Icons.Outlined.LocationOn else Icons.Outlined.GpsFixed,
+                        contentDescription = null,
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (tracking) "Dừng" else "Bật theo dõi")
+                }
+                IconButton(
+                    onClick = { recenterRequest += 1 },
+                    enabled = lastFix != null
+                ) {
+                    Icon(
+                        Icons.Outlined.MyLocation,
+                        contentDescription = "Đưa bản đồ về vị trí hiện tại"
+                    )
+                }
             }
-        }
-
-        Button(
-            onClick = if (tracking) onStop else onStart,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
-        ) {
-            Icon(
-                if (tracking) Icons.Outlined.LocationOn else Icons.Outlined.GpsFixed,
-                contentDescription = null
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(if (tracking) "Dừng theo dõi vị trí" else "Bắt đầu theo dõi vị trí")
         }
     }
 }
 
+@Composable
+private fun DevicesScreen(
 @Composable
 private fun DevicesScreen(
     devices: List<JSONObject>,
@@ -1912,34 +1981,33 @@ private fun HistoryScreen(
     }
     val totalDistance = remember(routePoints) { historyDistanceMeters(routePoints) }
     val maximumSpeed = routePoints.maxOfOrNull { it.speedMetersPerSecond ?: 0.0 } ?: 0.0
-    val movingEvents = routePoints.count { !it.eventLabel.isNullOrBlank() }
     val firstTime = routePoints.firstOrNull()?.capturedAtMillis ?: 0L
     val lastTime = routePoints.lastOrNull()?.capturedAtMillis ?: 0L
 
-    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.History, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text("Lịch sử hành trình", style = MaterialTheme.typography.titleLarge)
-        }
-        Text(
-            "Chọn thiết bị và ngày để xem lại đường đi, tốc độ và thời gian dừng.",
-            style = MaterialTheme.typography.bodySmall
-        )
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 8.dp, vertical = 3.dp)
+    ) {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             items(devices) { device ->
                 val id = device.optString("id")
                 FilterChip(
                     selected = id == selectedDeviceId,
                     onClick = { onSelectDevice(id) },
-                    label = { Text(device.optString("name", "Thiết bị")) }
+                    label = {
+                        Text(
+                            device.optString("name", "Thiết bị"),
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1
+                        )
+                    }
                 )
             }
         }
 
         if (availableDays.isNotEmpty()) {
-            Text("Ngày xem", style = MaterialTheme.typography.labelMedium)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 items(availableDays) { day ->
                     FilterChip(
                         selected = day == activeDayKey,
@@ -1951,7 +2019,8 @@ private fun HistoryScreen(
                                         .parse(day)?.let {
                                             java.text.SimpleDateFormat("dd/MM", Locale.getDefault()).format(it)
                                         }
-                                }.getOrNull() ?: day
+                                }.getOrNull() ?: day,
+                                style = MaterialTheme.typography.labelSmall
                             )
                         }
                     )
@@ -1960,33 +2029,144 @@ private fun HistoryScreen(
         }
 
         if (routePoints.isNotEmpty()) {
-            Text(
-                historyDateLabel(activeDayKey),
-                style = MaterialTheme.typography.titleSmall
-            )
-            Text(
-                "Quãng đường ${String.format(Locale.getDefault(), "%.2f", totalDistance / 1_000.0)} km" +
-                    " · Tốc độ tối đa ${String.format(Locale.getDefault(), "%.0f", maximumSpeed * 3.6)} km/h",
-                style = MaterialTheme.typography.bodySmall
-            )
-            if (lastTime > firstTime) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 3.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        historyDateLabel(activeDayKey),
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(9.dp)
+                    ) {
+                        Icon(Icons.Outlined.Route, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Text(
+                            String.format(Locale.getDefault(), "%.1f km", totalDistance / 1_000.0),
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                        Icon(Icons.Outlined.Speed, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Text(
+                            String.format(Locale.getDefault(), "%.0f km/h", maximumSpeed * 3.6),
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                        Icon(Icons.Outlined.AccessTime, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Text(
+                            if (lastTime > firstTime) formatHistoryDuration(lastTime - firstTime) else "—",
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                }
+                if (canDeleteSelected) {
+                    if (!confirmDelete) {
+                        IconButton(
+                            onClick = { confirmDelete = true },
+                            enabled = !busy && selectedDeviceId.isNotBlank()
+                        ) {
+                            Icon(Icons.Outlined.Delete, contentDescription = "Xóa toàn bộ lịch sử")
+                        }
+                    } else {
+                        TextButton(
+                            onClick = { confirmDelete = false },
+                            enabled = !busy
+                        ) { Text("Hủy") }
+                        Button(
+                            onClick = {
+                                confirmDelete = false
+                                onDeleteHistory()
+                            },
+                            enabled = !busy,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp)
+                        ) {
+                            Text(if (busy) "Đang xóa" else "Xóa")
+                        }
+                    }
+                }
+            }
+            if (confirmDelete) {
                 Text(
-                    "Thời gian ghi nhận: ${formatHistoryDuration(lastTime - firstTime)} · Sự kiện: $movingEvents",
-                    style = MaterialTheme.typography.bodySmall
+                    "Xóa vĩnh viễn lịch sử trên máy chủ?",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(horizontal = 4.dp)
                 )
             }
+
             LibertyMap(
                 darkMode = mapDarkMode,
                 lastFix = null,
                 remotePoints = emptyList(),
                 recenterRequest = 0,
-                modifier = Modifier.fillMaxWidth().height(240.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(0.58f),
                 historyRoute = routePoints
             )
             Text(
-                "Màu đường: xám = dừng · cam = tăng tốc · tím = giảm tốc · xanh lá/lam/vàng/đỏ = tốc độ tăng dần.",
-                style = MaterialTheme.typography.labelSmall
+                "Xám: dừng · Cam: tăng tốc · Tím: giảm tốc · Xanh/vàng/đỏ: tốc độ",
+                modifier = Modifier.padding(horizontal = 3.dp, vertical = 2.dp),
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
+
+            LazyColumn(
+                modifier = Modifier.weight(0.42f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                items(selectedDayRows) { point ->
+                    val state = point.optString("motion_state").ifBlank { "UNKNOWN" }
+                    val speed = point.optDouble("speed_meters_per_second", -1.0)
+                    val speedText = if (speed >= 0.0) {
+                        String.format(Locale.getDefault(), "%.0f km/h", speed * 3.6)
+                    } else {
+                        "Chưa có tốc độ"
+                    }
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    DateFormat.getDateTimeInstance(
+                                        DateFormat.SHORT,
+                                        DateFormat.MEDIUM,
+                                        Locale.forLanguageTag("vi-VN")
+                                    ).format(Date(point.optLong("captured_at"))),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1
+                                )
+                                GpsAddressLabel(
+                                    latitude = point.optDouble("latitude"),
+                                    longitude = point.optDouble("longitude"),
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    historyMotionLabel(state),
+                                    color = historyMotionColor(state),
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                                Text(speedText, style = MaterialTheme.typography.labelSmall)
+                                val accuracy = point.optDouble("accuracy_meters", -1.0)
+                                if (accuracy >= 0.0) {
+                                    Text(
+                                        "±${accuracy.toInt()} m",
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         } else {
             Text(
                 if (history.isEmpty()) {
@@ -1994,111 +2174,25 @@ private fun HistoryScreen(
                 } else {
                     "Ngày này chưa có đủ điểm để vẽ hành trình."
                 },
+                modifier = Modifier.padding(8.dp),
                 style = MaterialTheme.typography.bodySmall
             )
         }
 
-        if (canDeleteSelected) {
-            if (!confirmDelete) {
-                OutlinedButton(
-                    onClick = { confirmDelete = true },
-                    enabled = !busy && selectedDeviceId.isNotBlank(),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Outlined.Delete, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("Xóa toàn bộ lịch sử thiết bị này")
-                }
-            } else {
-                Text(
-                    "Lịch sử trên máy chủ sẽ bị xóa vĩnh viễn và không thể khôi phục.",
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = {
-                            confirmDelete = false
-                            onDeleteHistory()
-                        },
-                        enabled = !busy,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(if (busy) "Đang xóa..." else "Xác nhận xóa")
-                    }
-                    TextButton(
-                        onClick = { confirmDelete = false },
-                        enabled = !busy
-                    ) {
-                        Text("Hủy")
-                    }
-                }
-            }
-        }
-
-        LazyColumn(modifier = Modifier.weight(1f)) {
-            items(selectedDayRows) { point ->
-                val state = point.optString("motion_state").ifBlank { "UNKNOWN" }
-                val speed = point.optDouble("speed_meters_per_second", -1.0)
-                val speedText = if (speed >= 0.0) {
-                    String.format(Locale.getDefault(), "%.0f km/h", speed * 3.6)
-                } else {
-                    "Chưa có tốc độ"
-                }
-                Card(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-                    Column(Modifier.padding(10.dp)) {
-                        Text(
-                            DateFormat.getDateTimeInstance(
-                                DateFormat.FULL,
-                                DateFormat.MEDIUM,
-                                Locale.forLanguageTag("vi-VN")
-                            ).format(Date(point.optLong("captured_at"))),
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                        GpsAddressLabel(
-                            latitude = point.optDouble("latitude"),
-                            longitude = point.optDouble("longitude"),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        Text(
-                            historyMotionLabel(state) + " · " + speedText,
-                            color = historyMotionColor(state),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        Text(
-                            "Sai số GPS: " + point.optDouble("accuracy_meters", -1.0).let {
-                                if (it >= 0) "${it.toInt()} m" else "không rõ"
-                            },
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        val acceleration = point.optDouble(
-                            "acceleration_meters_per_second_squared",
-                            Double.NaN
-                        )
-                        if (acceleration.isFinite()) {
-                            Text(
-                                "Gia tốc: ${String.format(Locale.getDefault(), "%.2f", acceleration)} m/s²",
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                    }
-                }
-            }
-        }
         if (hasMore) {
-            Button(
+            TextButton(
                 onClick = onLoadMore,
                 enabled = !loadingMore,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(if (loadingMore) "Đang tải..." else "Tải lịch sử cũ hơn")
             }
-        } else if (history.isNotEmpty()) {
-            Text("Đã tải hết các điểm lịch sử hiện có.", style = MaterialTheme.typography.bodySmall)
         }
     }
 }
 
+@Composable
+private fun GeofenceScreen(
 @Composable
 private fun GeofenceScreen(
     fences: List<JSONObject>,
