@@ -27,10 +27,6 @@ jobs:
     env:
       GPS_LIO_VERSION_CODE: ${{ github.run_number }}
       GPS_LIO_VERSION_NAME: 0.2.${{ github.run_number }}
-      FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
-      FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
-      FIREBASE_SENDER_ID: ${{ vars.FIREBASE_SENDER_ID }}
-      FIREBASE_APP_ID: ${{ vars.FIREBASE_APP_ID }}
 
     steps:
       - name: Checkout source
