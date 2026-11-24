@@ -10,6 +10,7 @@ on:
       - "gradle.properties"
       - "settings.gradle.kts"
       - ".github/workflows/android-compile-check.yml"
+      - ".github/workflows/android-release.yml"
   pull_request:
     paths:
       - "app/**"
@@ -18,6 +19,7 @@ on:
       - "gradle.properties"
       - "settings.gradle.kts"
       - ".github/workflows/android-compile-check.yml"
+      - ".github/workflows/android-release.yml"
   workflow_dispatch:
 
 permissions:
