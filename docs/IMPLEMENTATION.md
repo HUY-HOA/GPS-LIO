@@ -2,7 +2,7 @@
 
 ## Mã nguồn hiện có
 
-- Android Kotlin/Jetpack Compose, package `com.huyhoa.gpslio`, minSdk 26.
+- Android Kotlin/Jetpack Compose, package `com.gps.lio`, minSdk 26.
 - Đăng nhập Google bằng Credential Manager; phiên đăng nhập mã hóa bằng Android Keystore.
 - MapLibre Native + OpenFreeMap Liberty sáng / Dark tối, có ghi công OpenStreetMap.
 - Theo dõi vị trí bằng foreground service; người dùng chủ động bật/dừng.
