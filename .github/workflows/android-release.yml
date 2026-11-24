@@ -163,3 +163,4 @@ jobs:
             --target "$GITHUB_SHA" \
             --title "GPS-LIO v${VERSION_NAME}" \
             --notes "Bản phát hành GPS-LIO Android. APK chính thức: GPS-LIO.apk. Mã nguồn: ${GITHUB_SHA}."
+# Owner-requested BUILD APK trigger: 2026-11-24.
