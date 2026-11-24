@@ -1,5 +1,6 @@
 package com.huyhoa.gpslio
 
+import com.gps.lio.R
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.DownloadManager
