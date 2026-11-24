@@ -3,7 +3,6 @@ package com.huyhoa.gpslio.data
 import com.gps.lio.R
 import android.content.Context
 import android.os.Build
-import com.huyhoa.gpslio.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
