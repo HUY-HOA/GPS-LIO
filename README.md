@@ -8,7 +8,7 @@
 - Package: `com.gps.lio`
 - Android tối thiểu: Android 8.0 (API 26)
 - Đăng nhập: Google OAuth; tài khoản Google có thể tự đăng ký
-- Backend: Cloudflare riêng cho GPS-LIO; Firebase chỉ dùng FCM cho thông báo cập nhật
+- Backend: Cloudflare riêng cho GPS-LIO; không dùng Firebase hoặc dịch vụ thông báo đẩy
 - Worker đã triển khai: `https://gps-lio-api.gps-lio.workers.dev`
 - Website miễn phí riêng: `https://gps-lio.gps-lio.workers.dev`
 - Chính sách quyền riêng tư: `https://gps-lio.gps-lio.workers.dev/privacy`
@@ -20,7 +20,7 @@
 - Chia sẻ: vị trí trực tiếp và toàn bộ lịch sử được lưu; bắt buộc chủ thiết bị đồng ý và có thể thu hồi
 - Lịch sử: lưu đến khi người dùng xóa; áp dụng hạn mức, sao lưu và cảnh báo dung lượng
 - Ngôn ngữ: tiếng Việt
-- Thông báo cập nhật: dùng Firebase Cloud Messaging (FCM), cùng kiến trúc với COC-LIO và AUTU-LIO; GPS-LIO đăng ký topic riêng `gps-lio-update-notices`. FCM chỉ dùng cho thông báo cập nhật ứng dụng. Thông báo sự kiện vị trí, geofence và trạng thái thiết bị tiếp tục được lấy qua API/đồng bộ nền và hiển thị trong ứng dụng.
+- Thông báo cục bộ: sự kiện vị trí, geofence và trạng thái thiết bị được đồng bộ qua API/WorkManager khi tác vụ nền chạy hoặc sau khi gửi GPS; ứng dụng tự hiển thị thông báo cục bộ. Máy chủ không thể đánh thức ứng dụng đã bị Android force-stop.
 - Geofence: bật, bán kính mặc định 200 m và cho phép chỉnh sửa
 - Ký APK: dùng chung keystore AILIO với AUTU-LIO và COC-LIO; bốn giá trị bí mật lưu trong GitHub Secrets của từng repository
 
@@ -29,7 +29,7 @@ Giao diện, hướng dẫn quyền, lỗi, trạng thái theo dõi và thông b
 ## Kiến trúc dự kiến
 
 - Android: Kotlin, Jetpack Compose, MapLibre, SQLite mã hóa hàng đợi GPS bằng Android Keystore, foreground location service.
-- API: Cloudflare Workers. Worker đã có sẵn phần gửi thông báo cập nhật qua FCM HTTP v1; cần cấu hình Secret `FCM_SERVICE_ACCOUNT_JSON` để bật gửi push.
+- API: Cloudflare Workers. Phiên bản cập nhật được lưu trên Cloudflare; ứng dụng tự kiểm tra khi khởi động hoặc khi người dùng yêu cầu. Không cần Service Account hay Firebase Secret.
 - Dữ liệu chính: Cloudflare D1.
 - Cập nhật vị trí thiết bị được phép: API tổng hợp, làm mới khoảng 30 giây; Durable Objects/WebSocket đã có ở backend nhưng ứng dụng Android chưa nối WebSocket trực tiếp. Thông báo sự kiện được lấy khi WorkManager/đồng bộ chạy; không có push đánh thức app.
 - Lưu trữ tệp/xuất lịch sử: R2 khi cần.
@@ -46,4 +46,4 @@ Giao diện, hướng dẫn quyền, lỗi, trạng thái theo dõi và thông b
 
 Đã có mã nguồn nền Android, API Cloudflare, migration D1 và các màn hình chính. Hàng đợi GPS cục bộ được mã hóa bằng Android Keystore; chủ thiết bị có thể xóa toàn bộ lịch sử từ màn hình Lịch sử; cảnh báo Geofence được chống hiển thị trùng giữa xử lý cục bộ và đồng bộ máy chủ. Cloudflare CI đã kiểm tra TypeScript và Wrangler dry-run thành công; Android Kotlin đã qua compile-only trên GitHub Actions tại các commit trước. Bản sửa xóa lịch sử đã qua compile-only CI tại commit `223dfda3b0ee617568cf769bc8595f4588acaef5`. Worker, SESSION_SECRET và 3 D1 migrations đã triển khai; Google Web Client ID đã cấu hình ở Worker và Android; Android OAuth Client đã được người dùng tạo. Health endpoint đã qua smoke test và Kotlin compile-only thành công. Chưa kiểm thử đăng nhập thực tế trên điện thoại và chưa phát hành APK. Dịch vụ bản đồ công cộng không có cam kết SLA hoặc dung lượng vô hạn.
 
-Hướng dẫn cấu hình bằng tiếng Việt: [docs/HUONG_DAN_CAU_HINH_VI.md](docs/HUONG_DAN_CAU_HINH_VI.md). Cấu hình Firebase FCM: [docs/FIREBASE-SETUP.md](docs/FIREBASE-SETUP.md).
+Hướng dẫn cấu hình bằng tiếng Việt: [docs/HUONG_DAN_CAU_HINH_VI.md](docs/HUONG_DAN_CAU_HINH_VI.md).
