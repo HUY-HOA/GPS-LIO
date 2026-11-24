@@ -1420,7 +1420,7 @@ private fun SettingsScreen(
                         )
                         if (isOwner) {
                             DropdownMenuItem(
-                                text = { Text("Thông báo cập nhật") },
+                                text = { Text("Phát hành cập nhật") },
                                 onClick = {
                                     showSettingsMenu = false
                                     (context as? android.app.Activity)?.let {
