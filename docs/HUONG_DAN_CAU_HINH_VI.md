@@ -112,9 +112,13 @@ Bốn Secrets này phải tồn tại trong repository GPS-LIO. GitHub Secrets k
 Workflow `GPS-LIO Release APK` chỉ chạy thủ công. Nó giải mã keystore trong runner tạm, xác minh alias, ký APK release rồi tải APK lên Artifact. Không chạy workflow này cho đến khi có lệnh chính xác `BUILD APK`.
 
 Lưu ý: thay khóa ký so với bản APK đã phát hành trước đó có thể khiến Android không cho cập nhật đè. SHA-1 của khóa chung AILIO phải được đăng ký trong Android OAuth Client của GPS-LIO.
+## 9. Cấu hình Firebase FCM
+
+GPS-LIO dùng FCM để nhận thông báo đẩy khi có bản cập nhật. Đăng ký Android App `com.gps.lio` trong Firebase Project dùng chung, thêm bốn GitHub Actions Variables và Secret `FCM_SERVICE_ACCOUNT_JSON` cho Worker `gps-lio-api` theo [hướng dẫn FCM chi tiết](FIREBASE-SETUP.md). Không gửi Service Account JSON hoặc API Token qua chat.
+
 ## Giới hạn
 
-- Không dùng Firebase/FCM. Thông báo được kiểm tra theo lịch đồng bộ; khi Android force-stop ứng dụng, ứng dụng không thể được máy chủ đánh thức và sẽ đồng bộ sự kiện khi mở lại.
+- Firebase chỉ dùng FCM để đẩy thông báo cập nhật ứng dụng; các thông báo sự kiện vị trí/geofence vẫn đồng bộ qua API/WorkManager. Xem [hướng dẫn cấu hình FCM](FIREBASE-SETUP.md).
 - Bản đồ OpenFreeMap công khai không cần API key nhưng không cam kết SLA hoặc vô hạn dung lượng.
 - Lịch sử lưu đến khi người dùng xóa theo cấu hình, nhưng D1/Cloudflare có hạn mức và có thể phát sinh chi phí nếu vượt miễn phí.
 - Android có thể trì hoãn GPS và tác vụ nền do tiết kiệm pin hoặc tùy biến của nhà sản xuất.
