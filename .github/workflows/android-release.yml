@@ -145,7 +145,6 @@ jobs:
           retention-days: 90
 
       - name: Publish GPS-LIO APK to GitHub Releases
-        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION_NAME: ${{ env.GPS_LIO_VERSION_NAME }}
@@ -162,3 +161,4 @@ jobs:
             --target "$GITHUB_SHA" \
             --title "GPS-LIO v${VERSION_NAME}" \
             --notes "Bản phát hành GPS-LIO Android. APK chính thức: GPS-LIO.apk. Mã nguồn: ${GITHUB_SHA}."
+# Manual BUILD APK request received 2026-11-25.
