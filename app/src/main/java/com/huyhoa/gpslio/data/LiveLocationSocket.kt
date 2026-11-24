@@ -4,7 +4,6 @@ import com.gps.lio.R
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
-import com.huyhoa.gpslio.R
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
