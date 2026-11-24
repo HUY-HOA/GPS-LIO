@@ -16,10 +16,7 @@ import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 
-/**
- * FCM-only push delivery. Authentication and application data remain on Cloudflare.
- * Devices join one public app-specific announcement topic; no token is uploaded to our API.
- */
+/** FCM announcements only; application authentication and data remain on Cloudflare. */
 internal object FcmPushNotifications {
     private const val TAG = "com.gps.lio.FCM"
     private const val TOPIC = "gps-lio-announcements"
@@ -37,7 +34,7 @@ internal object FcmPushNotifications {
         val notificationsEnabled = permissionGranted &&
             (app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).areNotificationsEnabled()
 
-        if (notificationsEnabled && !prefs.getBoolean(KEY_SUBSCRIBED, false))
+        if (notificationsEnabled && !prefs.getBoolean(KEY_SUBSCRIBED, false)) {
             FirebaseMessaging.getInstance().subscribeToTopic(TOPIC)
                 .addOnSuccessListener { prefs.edit().putBoolean(KEY_SUBSCRIBED, true).apply() }
                 .addOnFailureListener { error -> Log.w(TAG, "FCM topic subscription failed.", error) }
@@ -59,7 +56,7 @@ internal object FcmPushNotifications {
             if (activity.isFinishing || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1 && activity.isDestroyed)) return@post
             AlertDialog.Builder(activity)
                 .setTitle("Bật thông báo đẩy")
-                .setMessage("Cho phép GPS-LIO gửi thông báo cập nhật và thông tin quan trọng. Bạn có thể tắt quyền này trong Cài đặt Android.")
+                .setMessage("Cho phép GPS-LIO gửi thông báo cập nhật và thông tin quan trọng. Bạn có thể từ chối và tiếp tục sử dụng ứng dụng.")
                 .setPositiveButton("Bật thông báo") { _, _ ->
                     prefs.edit().putBoolean(KEY_PERMISSION_PROMPTED, true).apply()
                     activity.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7301)
@@ -85,9 +82,7 @@ internal object FcmPushNotifications {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
         val pendingIntent = PendingIntent.getActivity(
-            context,
-            7301,
-            intent,
+            context, 7301, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
@@ -99,9 +94,9 @@ internal object FcmPushNotifications {
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build()
-        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         try {
-            manager.notify((System.currentTimeMillis() and 0x7fffffffL).toInt(), notification)
+            (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+                .notify((System.currentTimeMillis() and 0x7fffffffL).toInt(), notification)
         } catch (error: SecurityException) {
             Log.w(TAG, "Notification permission is not granted.", error)
         }
@@ -126,12 +121,8 @@ internal object FcmPushNotifications {
 
 class GpsLioFirebaseMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
-        val title = message.notification?.title
-            ?: message.data["title"]
-            ?: "GPS-LIO thông báo"
-        val body = message.notification?.body
-            ?: message.data["body"]
-            ?: return
+        val title = message.notification?.title ?: message.data["title"] ?: "GPS-LIO thông báo"
+        val body = message.notification?.body ?: message.data["body"] ?: return
         FcmPushNotifications.showMessage(this, title, body)
     }
 }
