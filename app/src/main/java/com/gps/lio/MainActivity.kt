@@ -26,6 +26,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        FcmPushNotifications.requestPermissionIfNeeded(this)
         FcmPushNotifications.initialize(this)
         AppUpdateManager.resume(this)
     }
