@@ -52,6 +52,7 @@ import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Logout
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Refresh
@@ -479,9 +480,6 @@ fun GpsLioApp() {
                                     style = MaterialTheme.typography.titleMedium,
                                     maxLines = 1
                                 )
-                                IconButton(onClick = { selectedTab = TAB_SETTINGS }) {
-                                    Icon(Icons.Outlined.Settings, contentDescription = "Cài đặt")
-                                }
                             }
                         }
 
@@ -507,7 +505,6 @@ fun GpsLioApp() {
                                     remotePoints = livePoints,
                                     status = status,
                                     screenMessage = message,
-                                    onOpenSettings = { selectedTab = TAB_SETTINGS },
                                     onStart = {
                                         val permissions = mutableListOf(
                                             Manifest.permission.ACCESS_FINE_LOCATION,
@@ -986,7 +983,6 @@ private fun MapScreen(
     remotePoints: List<RemoteMapPoint>,
     status: String,
     screenMessage: String,
-    onOpenSettings: () -> Unit,
     onStart: () -> Unit,
     onStop: () -> Unit
 ) {
@@ -1068,13 +1064,6 @@ private fun MapScreen(
                         modifier = Modifier.size(17.dp)
                     )
                     Spacer(Modifier.width(3.dp))
-                    Icon(
-                        Icons.Outlined.Settings,
-                        contentDescription = "Cài đặt",
-                        modifier = Modifier
-                            .size(20.dp)
-                            .clickable { onOpenSettings() }
-                    )
                 }
 
                 if (detailsExpanded) {
