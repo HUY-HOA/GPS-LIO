@@ -51,7 +51,6 @@ import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Logout
 import androidx.compose.material.icons.outlined.Map
-import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.Place
@@ -465,7 +464,7 @@ fun GpsLioApp() {
                             TAB_GROUPS -> "Nhóm"
                             TAB_ADMIN -> "Quản trị"
                             TAB_SETTINGS -> "Cài đặt"
-                            else -> "Tiện ích"
+                            else -> "Cài đặt"
                         }
                         if (selectedTab != TAB_MAP) {
                             Row(
