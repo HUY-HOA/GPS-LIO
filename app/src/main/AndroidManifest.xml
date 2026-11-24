@@ -21,14 +21,14 @@
         android:usesCleartextTraffic="false">
 
         <service
-            android:name=".UpdatePushMessagingService"
+            android:name="com.huyhoa.gpslio.UpdatePushMessagingService"
             android:exported="false">
             <intent-filter>
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
         <activity
-            android:name=".MainActivity"
+            android:name="com.huyhoa.gpslio.MainActivity"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -37,12 +37,12 @@
         </activity>
 
         <service
-            android:name=".location.LocationTrackingService"
+            android:name="com.huyhoa.gpslio.location.LocationTrackingService"
             android:exported="false"
             android:foregroundServiceType="location"
             android:stopWithTask="false" />
             <receiver
-            android:name=".UpdateInstallStatusReceiver"
+            android:name="com.huyhoa.gpslio.UpdateInstallStatusReceiver"
             android:enabled="true"
             android:exported="false" />
 </application>
