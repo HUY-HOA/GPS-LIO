@@ -8,7 +8,7 @@
 - Package: `com.gps.lio`
 - Android tối thiểu: Android 8.0 (API 26)
 - Đăng nhập: Google OAuth; tài khoản Google có thể tự đăng ký
-- Backend: Cloudflare riêng cho GPS-LIO; không dùng Firebase
+- Backend: Cloudflare riêng cho GPS-LIO; Firebase chỉ dùng FCM cho thông báo cập nhật
 - Worker đã triển khai: `https://gps-lio-api.gps-lio.workers.dev`
 - Website miễn phí riêng: `https://gps-lio.gps-lio.workers.dev`
 - Chính sách quyền riêng tư: `https://gps-lio.gps-lio.workers.dev/privacy`
@@ -46,4 +46,4 @@ Giao diện, hướng dẫn quyền, lỗi, trạng thái theo dõi và thông b
 
 Đã có mã nguồn nền Android, API Cloudflare, migration D1 và các màn hình chính. Hàng đợi GPS cục bộ được mã hóa bằng Android Keystore; chủ thiết bị có thể xóa toàn bộ lịch sử từ màn hình Lịch sử; cảnh báo Geofence được chống hiển thị trùng giữa xử lý cục bộ và đồng bộ máy chủ. Cloudflare CI đã kiểm tra TypeScript và Wrangler dry-run thành công; Android Kotlin đã qua compile-only trên GitHub Actions tại các commit trước. Bản sửa xóa lịch sử đã qua compile-only CI tại commit `223dfda3b0ee617568cf769bc8595f4588acaef5`. Worker, SESSION_SECRET và 3 D1 migrations đã triển khai; Google Web Client ID đã cấu hình ở Worker và Android; Android OAuth Client đã được người dùng tạo. Health endpoint đã qua smoke test và Kotlin compile-only thành công. Chưa kiểm thử đăng nhập thực tế trên điện thoại và chưa phát hành APK. Dịch vụ bản đồ công cộng không có cam kết SLA hoặc dung lượng vô hạn.
 
-Hướng dẫn cấu hình bằng tiếng Việt: [docs/HUONG_DAN_CAU_HINH_VI.md](docs/HUONG_DAN_CAU_HINH_VI.md).
+Hướng dẫn cấu hình bằng tiếng Việt: [docs/HUONG_DAN_CAU_HINH_VI.md](docs/HUONG_DAN_CAU_HINH_VI.md). Cấu hình Firebase FCM: [docs/FIREBASE-SETUP.md](docs/FIREBASE-SETUP.md).
