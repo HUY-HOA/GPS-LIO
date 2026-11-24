@@ -9,8 +9,6 @@ import com.gps.lio.ui.GpsLioApp
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        FcmPushNotifications.initialize(this)
-        FcmPushNotifications.requestPermissionIfNeeded(this)
         window.decorView.post { AppUpdateManager.checkOnStartup(this) }
         // Draw behind system bars; Compose applies safeDrawing insets to keep
         // the app UI clear of the notch/camera cutout and bottom navigation area.
