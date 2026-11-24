@@ -1411,6 +1411,14 @@ async function handleShares(
       "SELECT id FROM shares WHERE device_id = ? AND recipient_user_id = ?"
     ).bind(body.deviceId, recipient.id).first<{ id: string }>();
 
+    // Reissuing an invitation resets an existing accepted share to pending.
+    // Close any existing live subscription so the recipient cannot keep
+    // receiving locations under the previous permission.
+    const room = env.LIVE_ROOMS.get(env.LIVE_ROOMS.idFromName(body.deviceId));
+    const closeUrl = new URL("https://live.internal/close");
+    closeUrl.searchParams.set("userId", recipient.id);
+    await room.fetch(closeUrl.toString(), { method: "POST" });
+
     await notifyUser(
       env,
       recipient.id,
