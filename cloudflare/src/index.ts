@@ -830,7 +830,7 @@ async function handleAdmin(
     const sha256 = typeof manifest?.sha256 === "string" ? manifest.sha256.trim().toLowerCase() : "";
     let parsedUrl: URL | null = null;
     try { parsedUrl = new URL(downloadUrl); } catch { parsedUrl = null; }
-    if (!/^[0-9A-Za-z._+-]{1,40}$/.test(version) || applicationId !== "com.huyhoa.gpslio" ||
+    if (!/^[0-9A-Za-z._+-]{1,40}$/.test(version) || applicationId !== "com.gps.lio" ||
         manifestVersion !== version || !parsedUrl || parsedUrl.protocol !== "https:" ||
         parsedUrl.hostname !== "gps-lio-updates.gps-lio.workers.dev" ||
         !/^\/v1\/download\/[A-Za-z0-9._%+-]{1,180}$/.test(parsedUrl.pathname) ||
