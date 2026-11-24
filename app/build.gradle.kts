@@ -25,7 +25,7 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.huyhoa.gpslio"
+        applicationId = "com.gps.lio"
         minSdk = 26
         targetSdk = 36
         versionCode = System.getenv("GPS_LIO_VERSION_CODE")?.toIntOrNull() ?: 2
