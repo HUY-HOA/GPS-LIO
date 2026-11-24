@@ -20,7 +20,7 @@
 - Chia sẻ: vị trí trực tiếp và toàn bộ lịch sử được lưu; bắt buộc chủ thiết bị đồng ý và có thể thu hồi
 - Lịch sử: lưu đến khi người dùng xóa; áp dụng hạn mức, sao lưu và cảnh báo dung lượng
 - Ngôn ngữ: tiếng Việt
-- Thông báo: chọn phương án không dùng FCM/Firebase. Chỉ có thể báo khi ứng dụng hoặc dịch vụ nền còn hoạt động và kết nối; nếu Android buộc dừng/force-stop ứng dụng thì máy chủ không thể đánh thức ứng dụng để gửi thông báo, sự kiện sẽ được đồng bộ khi mở lại
+- Thông báo cập nhật: dùng Firebase Cloud Messaging (FCM), cùng kiến trúc với COC-LIO và AUTU-LIO; GPS-LIO đăng ký topic riêng `gps-lio-update-notices`. FCM chỉ dùng cho thông báo cập nhật ứng dụng. Thông báo sự kiện vị trí, geofence và trạng thái thiết bị tiếp tục được lấy qua API/đồng bộ nền và hiển thị trong ứng dụng.
 - Geofence: bật, bán kính mặc định 200 m và cho phép chỉnh sửa
 - Ký APK: dùng chung keystore AILIO với AUTU-LIO và COC-LIO; bốn giá trị bí mật lưu trong GitHub Secrets của từng repository
 
@@ -29,7 +29,7 @@ Giao diện, hướng dẫn quyền, lỗi, trạng thái theo dõi và thông b
 ## Kiến trúc dự kiến
 
 - Android: Kotlin, Jetpack Compose, MapLibre, SQLite mã hóa hàng đợi GPS bằng Android Keystore, foreground location service.
-- API: Cloudflare Workers.
+- API: Cloudflare Workers. Worker đã có sẵn phần gửi thông báo cập nhật qua FCM HTTP v1; cần cấu hình Secret `FCM_SERVICE_ACCOUNT_JSON` để bật gửi push.
 - Dữ liệu chính: Cloudflare D1.
 - Cập nhật vị trí thiết bị được phép: API tổng hợp, làm mới khoảng 30 giây; Durable Objects/WebSocket đã có ở backend nhưng ứng dụng Android chưa nối WebSocket trực tiếp. Thông báo sự kiện được lấy khi WorkManager/đồng bộ chạy; không có push đánh thức app.
 - Lưu trữ tệp/xuất lịch sử: R2 khi cần.
