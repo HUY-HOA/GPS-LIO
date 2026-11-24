@@ -8,7 +8,7 @@
 - Package: `com.gps.lio`
 - Android tối thiểu: Android 8.0 (API 26)
 - Đăng nhập: Google OAuth; tài khoản Google có thể tự đăng ký
-- Backend: Cloudflare riêng cho GPS-LIO; không dùng Firebase hoặc dịch vụ thông báo đẩy
+- Backend: Cloudflare riêng cho GPS-LIO; chỉ dùng Firebase Cloud Messaging (FCM) để nhận thông báo đẩy, không dùng Firebase Auth/Firestore/Analytics
 - Worker đã triển khai: `https://gps-lio-api.gps-lio.workers.dev`
 - Website miễn phí riêng: `https://gps-lio.gps-lio.workers.dev`
 - Chính sách quyền riêng tư: `https://gps-lio.gps-lio.workers.dev/privacy`
@@ -31,7 +31,7 @@ Giao diện, hướng dẫn quyền, lỗi, trạng thái theo dõi và thông b
 - Android: Kotlin, Jetpack Compose, MapLibre, SQLite mã hóa hàng đợi GPS bằng Android Keystore, foreground location service.
 - API: Cloudflare Workers. Phiên bản cập nhật được lưu trên Cloudflare; ứng dụng tự kiểm tra khi khởi động hoặc khi người dùng yêu cầu. Không cần Service Account hay Firebase Secret.
 - Dữ liệu chính: Cloudflare D1.
-- Cập nhật vị trí thiết bị được phép: API tổng hợp, làm mới khoảng 30 giây; Durable Objects/WebSocket đã có ở backend nhưng ứng dụng Android chưa nối WebSocket trực tiếp. Thông báo sự kiện được lấy khi WorkManager/đồng bộ chạy; không có push đánh thức app.
+- Cập nhật vị trí thiết bị được phép: API tổng hợp, làm mới khoảng 30 giây; Durable Objects/WebSocket đã có ở backend nhưng ứng dụng Android chưa nối WebSocket trực tiếp. Sự kiện đồng bộ vẫn dùng WorkManager/API; thông báo đẩy FCM dùng topic GPS-LIO riêng. FCM có thể hiển thị thông báo khi ứng dụng không mở, theo quyền Android và trạng thái thiết bị.
 - Lưu trữ tệp/xuất lịch sử: R2 khi cần.
 - CI: GitHub Actions. Không build APK cho đến khi có lệnh chính xác `BUILD APK`.
 
