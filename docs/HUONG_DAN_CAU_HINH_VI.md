@@ -29,7 +29,7 @@ D1 `gps-lio-db` đã được tạo trong đúng Cloudflare account GPS-LIO, khu
 Không đưa Google Client Secret vào Android hoặc GitHub. Đăng nhập Google không cần Google Maps và không cần bật thanh toán Google Maps.
 
 Sau khi lấy được SHA-1 chứng thư ký Android, tạo thêm OAuth client loại Android với:
-- Package name: com.huyhoa.gpslio
+- Package name: com.gps.lio
 - SHA-1: lấy từ chứng thư debug hoặc release tương ứng.
 
 Bản debug và release có thể dùng SHA-1 khác nhau. Khi đổi khóa ký APK, cần cập nhật SHA-1 Android OAuth tương ứng.
