@@ -35,13 +35,6 @@
             android:foregroundServiceType="location"
             android:stopWithTask="false" />
 
-        <service
-            android:name="com.gps.lio.UpdatePushMessagingService"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="com.google.firebase.MESSAGING_EVENT" />
-            </intent-filter>
-        </service>
             <receiver
             android:name="com.gps.lio.UpdateInstallStatusReceiver"
             android:enabled="true"
