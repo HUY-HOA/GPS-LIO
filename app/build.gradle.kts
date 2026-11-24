@@ -21,7 +21,7 @@ if (gpsLioSigningConfigured) {
 }
 
 android {
-    namespace = "com.huyhoa.gpslio"
+    namespace = "com.gps.lio"
     compileSdk = 37
 
     defaultConfig {
