@@ -1,4 +1,4 @@
-package com.huyhoa.gpslio
+package com.gps.lio
 
 import com.gps.lio.R
 import android.app.Activity

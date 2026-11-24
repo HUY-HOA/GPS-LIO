@@ -1,4 +1,4 @@
-package com.huyhoa.gpslio.ui
+package com.gps.lio.ui
 
 import com.gps.lio.R
 

@@ -1,4 +1,4 @@
-package com.huyhoa.gpslio.auth
+package com.gps.lio.auth
 
 import android.content.Context
 import androidx.credentials.CredentialManager

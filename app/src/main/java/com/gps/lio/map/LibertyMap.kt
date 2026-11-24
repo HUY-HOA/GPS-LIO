@@ -1,4 +1,4 @@
-package com.huyhoa.gpslio.map
+package com.gps.lio.map
 
 import android.content.Context
 import android.graphics.Color as AndroidColor
@@ -23,7 +23,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.huyhoa.gpslio.location.LocationFix
+import com.gps.lio.location.LocationFix
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.maplibre.android.MapLibre

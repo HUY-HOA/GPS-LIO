@@ -1,10 +1,10 @@
-package com.huyhoa.gpslio.data
+package com.gps.lio.data
 
 import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
-import com.huyhoa.gpslio.location.LocationFix
+import com.gps.lio.location.LocationFix
 import org.json.JSONObject
 
 data class QueuedLocation(

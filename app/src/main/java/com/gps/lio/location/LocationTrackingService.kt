@@ -1,4 +1,4 @@
-package com.huyhoa.gpslio.location
+package com.gps.lio.location
 
 import android.Manifest
 import android.app.Notification
@@ -19,11 +19,11 @@ import android.os.IBinder
 import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
-import com.huyhoa.gpslio.MainActivity
-import com.huyhoa.gpslio.data.GeofenceMonitor
-import com.huyhoa.gpslio.data.LocationQueueDb
-import com.huyhoa.gpslio.data.SyncScheduler
-import com.huyhoa.gpslio.data.SessionStore
+import com.gps.lio.MainActivity
+import com.gps.lio.data.GeofenceMonitor
+import com.gps.lio.data.LocationQueueDb
+import com.gps.lio.data.SyncScheduler
+import com.gps.lio.data.SessionStore
 import java.util.UUID
 
 private data class MotionSample(
@@ -404,8 +404,8 @@ class LocationTrackingService : Service(), LocationListener {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
-        const val ACTION_START = "com.huyhoa.gpslio.action.START_TRACKING"
-        const val ACTION_STOP = "com.huyhoa.gpslio.action.STOP_TRACKING"
+        const val ACTION_START = "com.gps.lio.action.START_TRACKING"
+        const val ACTION_STOP = "com.gps.lio.action.STOP_TRACKING"
 
         private const val CHANNEL_ID = "gps_lio_tracking"
         private const val NOTIFICATION_ID = 7101

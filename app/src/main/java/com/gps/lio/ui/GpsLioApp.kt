@@ -1,8 +1,8 @@
-package com.huyhoa.gpslio.ui
+package com.gps.lio.ui
 
 import androidx.compose.ui.unit.sp
 
-import com.huyhoa.gpslio.AppUpdateManager
+import com.gps.lio.AppUpdateManager
 
 import android.Manifest
 import android.content.Context
@@ -103,18 +103,18 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import com.huyhoa.gpslio.auth.GoogleSignInHelper
-import com.huyhoa.gpslio.data.ApiClient
-import com.huyhoa.gpslio.data.DeviceStore
-import com.huyhoa.gpslio.data.LocationQueueDb
-import com.huyhoa.gpslio.data.LiveLocationSocket
-import com.huyhoa.gpslio.data.SessionStore
-import com.huyhoa.gpslio.data.SyncScheduler
-import com.huyhoa.gpslio.location.LocationTrackingService
-import com.huyhoa.gpslio.location.TrackingState
-import com.huyhoa.gpslio.map.HistoryRoutePoint
-import com.huyhoa.gpslio.map.LibertyMap
-import com.huyhoa.gpslio.map.RemoteMapPoint
+import com.gps.lio.auth.GoogleSignInHelper
+import com.gps.lio.data.ApiClient
+import com.gps.lio.data.DeviceStore
+import com.gps.lio.data.LocationQueueDb
+import com.gps.lio.data.LiveLocationSocket
+import com.gps.lio.data.SessionStore
+import com.gps.lio.data.SyncScheduler
+import com.gps.lio.location.LocationTrackingService
+import com.gps.lio.location.TrackingState
+import com.gps.lio.map.HistoryRoutePoint
+import com.gps.lio.map.LibertyMap
+import com.gps.lio.map.RemoteMapPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -979,7 +979,7 @@ private fun CurrentGpsAddressLabel(
 private fun MapScreen(
     mapDarkMode: Boolean,
     tracking: Boolean,
-    lastFix: com.huyhoa.gpslio.location.LocationFix?,
+    lastFix: com.gps.lio.location.LocationFix?,
     remotePoints: List<RemoteMapPoint>,
     status: String,
     screenMessage: String,

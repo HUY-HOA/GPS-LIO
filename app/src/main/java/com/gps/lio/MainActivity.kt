@@ -1,10 +1,10 @@
-package com.huyhoa.gpslio
+package com.gps.lio
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.core.view.WindowCompat
-import com.huyhoa.gpslio.ui.GpsLioApp
+import com.gps.lio.ui.GpsLioApp
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {

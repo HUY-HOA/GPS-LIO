@@ -1,4 +1,4 @@
-package com.huyhoa.gpslio.data
+package com.gps.lio.data
 
 import android.Manifest
 import android.app.NotificationChannel

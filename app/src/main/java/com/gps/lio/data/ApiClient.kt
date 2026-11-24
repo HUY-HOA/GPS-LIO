@@ -1,4 +1,4 @@
-package com.huyhoa.gpslio.data
+package com.gps.lio.data
 
 import com.gps.lio.R
 import android.content.Context

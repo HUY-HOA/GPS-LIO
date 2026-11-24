@@ -1,4 +1,4 @@
-package com.huyhoa.gpslio.location
+package com.gps.lio.location
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow

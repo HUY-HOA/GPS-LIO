@@ -1,4 +1,4 @@
-package com.huyhoa.gpslio
+package com.gps.lio
 
 import android.app.NotificationChannel
 import android.app.NotificationManager

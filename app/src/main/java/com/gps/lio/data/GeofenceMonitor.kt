@@ -1,7 +1,7 @@
-package com.huyhoa.gpslio.data
+package com.gps.lio.data
 
 import android.content.Context
-import com.huyhoa.gpslio.location.LocationFix
+import com.gps.lio.location.LocationFix
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.atan2

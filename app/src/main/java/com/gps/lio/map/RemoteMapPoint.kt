@@ -1,4 +1,4 @@
-package com.huyhoa.gpslio.map
+package com.gps.lio.map
 
 data class RemoteMapPoint(
     val deviceId: String,

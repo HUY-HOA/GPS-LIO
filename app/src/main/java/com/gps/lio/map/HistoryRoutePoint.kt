@@ -1,4 +1,4 @@
-package com.huyhoa.gpslio.map
+package com.gps.lio.map
 
 data class HistoryRoutePoint(
     val id: String,
