@@ -5,6 +5,7 @@ import androidx.compose.ui.unit.sp
 import com.gps.lio.AppUpdateManager
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -192,6 +193,8 @@ fun GpsLioApp() {
 
     LaunchedEffect(loggedUser) {
         if (loggedUser != null) {
+            (context as? Activity)?.let { FcmPushNotifications.requestPermissionIfNeeded(it) }
+            FcmPushNotifications.initialize(context)
             try {
                 ApiClient.registerCurrentDevice(context)
                 runCatching { ApiClient.geofences(context) }
