@@ -133,8 +133,7 @@ private const val TAB_HISTORY = 3
 private const val TAB_GEOFENCES = 4
 private const val TAB_GROUPS = 5
 private const val TAB_ADMIN = 6
-private const val TAB_MORE = 7
-private const val TAB_SETTINGS = 8
+private const val TAB_SETTINGS = 7
 
 private const val UI_PREFERENCES = "gps_lio_ui_preferences"
 private const val KEY_MAP_THEME = "map_theme"
@@ -429,14 +428,13 @@ fun GpsLioApp() {
                                 Triple("Thiết bị", Icons.Outlined.Devices, TAB_DEVICES),
                                 Triple("Chia sẻ", Icons.Outlined.Share, TAB_SHARES),
                                 Triple("Lịch sử", Icons.Outlined.History, TAB_HISTORY),
-                                Triple("Khác", Icons.Outlined.MoreHoriz, TAB_MORE),
                                 Triple("Cài đặt", Icons.Outlined.Settings, TAB_SETTINGS)
                             )
                             val activeTab = if (
                                 selectedTab == TAB_GEOFENCES ||
                                 selectedTab == TAB_GROUPS ||
                                 selectedTab == TAB_ADMIN
-                            ) TAB_MORE else selectedTab
+                            ) TAB_SETTINGS else selectedTab
                             tabs.forEach { item ->
                                 NavigationBarItem(
                                     selected = activeTab == item.third,
@@ -760,17 +758,12 @@ fun GpsLioApp() {
                                         }
                                     }
                                 )
-                                TAB_MORE -> MoreScreen(
-                                    isOwner = loggedUser?.optString("role") == "OWNER",
-                                    onOpenGeofences = { selectedTab = TAB_GEOFENCES },
-                                    onOpenGroups = { selectedTab = TAB_GROUPS },
-                                    onOpenAdmin = { selectedTab = TAB_ADMIN },
-                                    onOpenSettings = { selectedTab = TAB_SETTINGS }
-                                )
                                 TAB_SETTINGS -> SettingsScreen(
                                     user = loggedUser ?: JSONObject(),
                                     isOwner = loggedUser?.optString("role") == "OWNER",
                                     onOpenAdmin = { selectedTab = TAB_ADMIN },
+                                    onOpenGeofences = { selectedTab = TAB_GEOFENCES },
+                                    onOpenGroups = { selectedTab = TAB_GROUPS },
                                     mapThemeMode = mapThemeMode,
                                     onMapThemeChange = { selectedMode ->
                                         mapThemeMode = selectedMode
@@ -1384,6 +1377,8 @@ private fun SettingsScreen(
     user: JSONObject,
     isOwner: Boolean,
     onOpenAdmin: () -> Unit,
+    onOpenGeofences: () -> Unit,
+    onOpenGroups: () -> Unit,
     mapThemeMode: String,
     onMapThemeChange: (String) -> Unit,
     onSignOut: () -> Unit
@@ -1426,15 +1421,6 @@ private fun SettingsScreen(
                                     (context as? android.app.Activity)?.let {
                                         AppUpdateManager.announceUpdate(it, SessionStore.token(context))
                                     }
-                                }
-                            )
-                        }
-                        if (isOwner) {
-                            DropdownMenuItem(
-                                text = { Text("Danh sách người dùng") },
-                                onClick = {
-                                    showSettingsMenu = false
-                                    onOpenAdmin()
                                 }
                             )
                         }
@@ -1554,45 +1540,12 @@ private fun SettingsScreen(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun MoreScreen(
-    isOwner: Boolean,
-    onOpenGeofences: () -> Unit,
-    onOpenGroups: () -> Unit,
-    onOpenAdmin: () -> Unit,
-    onOpenSettings: () -> Unit
-) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
         item {
-            Text("Tiện ích", style = MaterialTheme.typography.titleLarge)
-            Text(
-                "Các chức năng bổ sung được sắp xếp tại đây.",
-                style = MaterialTheme.typography.bodySmall
-            )
+            Text("Chức năng bổ sung", style = MaterialTheme.typography.titleMedium)
         }
         item {
             Card(modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.Settings, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Cài đặt", style = MaterialTheme.typography.titleMedium)
-                    }
-                    Text("Giao diện bản đồ và tài khoản.", style = MaterialTheme.typography.bodySmall)
-                    OutlinedButton(onClick = onOpenSettings) { Text("Mở cài đặt") }
-                }
-            }
-        }
-        item {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Outlined.Place, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
@@ -1608,7 +1561,7 @@ private fun MoreScreen(
         }
         item {
             Card(modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Outlined.Group, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
@@ -1625,7 +1578,7 @@ private fun MoreScreen(
         if (isOwner) {
             item {
                 Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(14.dp)) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Outlined.AdminPanelSettings, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
@@ -1637,6 +1590,7 @@ private fun MoreScreen(
                 }
             }
         }
+
     }
 }
 
