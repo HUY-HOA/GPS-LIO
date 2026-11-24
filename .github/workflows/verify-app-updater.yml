@@ -22,7 +22,7 @@ jobs:
     env:
       UPDATE_BASE_URL: https://gps-lio-updates.gps-lio.workers.dev
       EXPECTED_APP_ID: gps-lio
-      EXPECTED_PACKAGE: com.huyhoa.gpslio
+      EXPECTED_PACKAGE: com.gps.lio
     steps:
       - name: Verify updater health endpoint
         shell: bash
