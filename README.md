@@ -5,7 +5,7 @@
 ## Cấu hình đã chốt
 
 - Quản trị ban đầu: `phunghuyhoahkb@gmail.com`
-- Package: `com.huyhoa.gpslio`
+- Package: `com.gps.lio`
 - Android tối thiểu: Android 8.0 (API 26)
 - Đăng nhập: Google OAuth; tài khoản Google có thể tự đăng ký
 - Backend: Cloudflare riêng cho GPS-LIO; không dùng Firebase
