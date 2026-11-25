@@ -162,3 +162,4 @@ jobs:
             --title "GPS-LIO v${VERSION_NAME}" \
             --notes "Bản phát hành GPS-LIO Android. APK chính thức: GPS-LIO.apk. Mã nguồn: ${GITHUB_SHA}."
 # Manual BUILD APK request received 2026-11-25.
+# Explicit owner-requested rebuild trigger: 2026-11-26.
