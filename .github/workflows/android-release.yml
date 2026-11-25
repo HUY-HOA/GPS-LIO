@@ -23,7 +23,7 @@ jobs:
     permissions:
       contents: write
 
-    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'BUILD APK'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'BUILD APK')
     name: Build GPS-LIO Release APK
     runs-on: ubuntu-latest
     timeout-minutes: 45
