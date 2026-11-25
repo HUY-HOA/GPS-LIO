@@ -30,7 +30,8 @@
 - Người dùng phải được giải thích rõ mục đích, trạng thái, quyền vị trí nền và trạng thái chia sẻ; chỉ chạy foreground service khi người dùng đã bật chức năng.
 - Người dùng phải có cách dừng theo dõi/thu hồi chia sẻ dễ tìm và có hiệu lực.
 - Thu hồi chia sẻ phải ngăn các lần truy cập mới ngay khi máy chủ nhận lệnh. Phiên xem đang mở của người nhận phải bị đóng theo thiết kế hiện hành.
-- Chỉ người nhận đã được mời và chấp nhận mới được xem vị trí chia sẻ; việc tham gia nhóm không tự động cấp quyền xem vị trí.
+- CUSTOMER chỉ được xem vị trí/lịch sử thiết bị của người khác khi chủ thiết bị đã mời và người nhận đã chấp nhận; việc tham gia nhóm không tự động cấp quyền xem vị trí.
+- OWNER là ngoại lệ quản trị được xác thực: có thể xem danh sách, vị trí hiện tại và lịch sử của mọi thiết bị, đồng thời dùng khu vực/API quản trị. Quyền OWNER không cho phép bật GPS, cấp quyền Android, khởi động foreground service hoặc ép thiết bị khác gửi vị trí từ xa.
 - Chủ thiết bị và người nhận đều có thể dừng chia sẻ theo quyền được thiết kế.
 - Không thu thập hoặc hiển thị dữ liệu ngoài mục đích chức năng; không được mô tả theo dõi chạy nền là không giới hạn khi Android/OEM có thể dừng.
 
@@ -66,7 +67,8 @@
 
 - Nhóm chỉ dùng để tổ chức thành viên/thiết bị; vào nhóm không tự động cấp quyền xem vị trí.
 - Quyền chia sẻ vị trí vẫn phải được chủ thiết bị cấp riêng; người nhận phải chấp nhận.
-- Màn hình quản trị hiện được tài liệu mô tả là chỉ đọc; chưa có quyền khóa/xóa người dùng. Không thêm hành động quản trị có tác động thật nếu chưa có yêu cầu rõ ràng và chính sách backend.
+- OWNER có thể xem toàn bộ tài khoản và thiết bị qua các API quản trị; các thao tác quản trị hiện có phải tiếp tục kiểm tra role OWNER ở Worker.
+- Không tự thêm API xóa/khóa tài khoản hoặc xóa thiết bị/định vị nếu chưa có quy tắc dữ liệu, xác nhận và kiểm thử riêng. OWNER có thể xem dữ liệu vị trí nhưng không được kích hoạt theo dõi từ xa.
 - Danh sách thiết bị/tài khoản phải phân biệt trạng thái cấp quyền với tín hiệu hiện diện; trạng thái AUTU/ứng dụng cũ không được coi là thiết bị đang online.
 - Chỉ hiển thị thông tin thiết bị và hoạt động cần thiết; không thu thập IMEI, số sê-ri, MAC, GPS từ một thiết bị khác ngoài việc chủ thiết bị đã bật chức năng GPS-LIO trên chính thiết bị đó.
 
@@ -81,6 +83,7 @@
 ## 9. Bảo mật, phát hành và cập nhật
 
 - Google OAuth, Worker và D1 xử lý xác thực/quyền; kiểm tra session và quyền ở server.
+- Phiên có giới hạn tuyệt đối 90 ngày và hết hiệu lực sau 30 ngày không hoạt động; Worker kiểm tra hai điều kiện cho mỗi request đã xác thực.
 - Không lưu token, SESSION_SECRET, Cloudflare API token, private key hoặc signing secret trong repository hay APK.
 - Dùng chung keystore ký AILIO với AUTU-LIO và COC-LIO; không tạo khóa riêng mới hoặc đổi khóa giữa các bản cập nhật.
 - Bốn GitHub secrets ký APK phải được cấu hình riêng trong repository: AILIO_KEYSTORE_BASE64, AILIO_KEYSTORE_PASSWORD, AILIO_KEY_ALIAS, AILIO_KEY_PASSWORD.

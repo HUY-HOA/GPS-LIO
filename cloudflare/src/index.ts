@@ -215,8 +215,8 @@ async function authenticate(request: Request, env: Env): Promise<AuthUser | null
     const user = await env.DB.prepare(
       "SELECT u.id, u.email, u.display_name, u.picture_url, u.role, u.created_at, u.last_login_at " +
       "FROM sessions s JOIN users u ON u.id = s.user_id " +
-      "WHERE s.token_hash = ? AND s.revoked_at IS NULL"
-    ).bind(tokenHash).first<AuthUser>();
+      "WHERE s.token_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ? AND s.last_seen_at > ?"
+    ).bind(tokenHash, now, now - 30 * 24 * 60 * 60).first<AuthUser>();
     if (!user) return null;
 
     await env.DB.prepare(
@@ -231,7 +231,7 @@ async function authenticate(request: Request, env: Env): Promise<AuthUser | null
 async function issueSession(user: AuthUser, env: Env): Promise<string> {
   const token = randomToken(48);
   const now = Math.floor(Date.now() / 1000);
-  const expiresAt = 253402300799; // Storage sentinel only; session authorization has no time expiry.
+  const expiresAt = now + 90 * 24 * 60 * 60; // 90-day absolute lifetime; authenticate also enforces 30-day inactivity.
   await env.DB.prepare(
     "INSERT INTO sessions (id, user_id, token_hash, created_at, expires_at, last_seen_at) " +
     "VALUES (?, ?, ?, ?, ?, ?)"
