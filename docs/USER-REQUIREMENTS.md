@@ -1,0 +1,111 @@
+# Sổ yêu cầu người dùng — GPS-LIO
+
+**Ngày rà soát:** 26/11/2026  
+**Repository:** HUY-HOA/GPS-LIO  
+**Mục đích:** Ghi lại yêu cầu sản phẩm, nguyên tắc riêng tư và điều kiện nghiệm thu. Chi tiết kiến trúc/triển khai tiếp tục được duy trì trong README và docs/IMPLEMENTATION.md.
+
+## 1. Quy tắc bắt buộc khi phát triển
+
+1. Đọc sổ này, README.md và docs/IMPLEMENTATION.md trước khi sửa ứng dụng hoặc backend.
+2. Quyền riêng tư và quyền chủ thiết bị là yêu cầu cốt lõi; không làm giảm quyền kiểm soát vị trí để tăng tiện lợi quản trị.
+3. Không tự ý thêm thu thập vị trí, theo dõi nền, nhóm chia sẻ, quyền quản trị hoặc đồng bộ dữ liệu mà người dùng chưa được thông báo/chấp thuận.
+4. Không được coi compile CI là nghiệm thu thiết bị thật.
+5. Chỉ build APK khi nhận đúng lệnh viết hoa chính xác: BUILD APK.
+6. Không yêu cầu người dùng gửi mật khẩu, token, session secret, keystore hoặc API secret trong chat.
+
+## 2. Sản phẩm và kiến trúc
+
+- GPS-LIO là ứng dụng Android theo dõi/chia sẻ vị trí có sự đồng ý của chủ thiết bị.
+- Package: com.gps.lio; minSdk 26.
+- Android Kotlin/Jetpack Compose; MapLibre Native; nền bản đồ OpenFreeMap/Liberty; dữ liệu OpenStreetMap phải được ghi công đúng cách.
+- Backend riêng dùng Cloudflare Workers/D1; không dùng Firebase Auth, Firestore hoặc Analytics. Dùng Google OAuth để đăng nhập.
+- Website thông tin/chính sách/điều khoản và API chạy trên workers.dev theo cấu hình hiện tại.
+- Phiên đăng nhập và hàng đợi vị trí cục bộ được bảo vệ bằng Android Keystore; không ghi access/refresh token, SESSION_SECRET, Cloudflare API token hoặc khóa ký vào mã nguồn.
+- Bản đồ có giao diện sáng/tối; giao diện do GPS-LIO tạo ra dùng tiếng Việt theo quy tắc hiện tại.
+
+## 3. Quyền vị trí và đồng ý của chủ thiết bị
+
+- Theo dõi vị trí chỉ bắt đầu khi chính người dùng trên thiết bị chủ động bật và cấp quyền Android cần thiết.
+- Không có cơ chế để quản trị viên bí mật bật theo dõi, ép thiết bị khác gửi GPS hoặc vượt qua lựa chọn của chủ thiết bị.
+- Người dùng phải được giải thích rõ mục đích, trạng thái, quyền vị trí nền và trạng thái chia sẻ; chỉ chạy foreground service khi người dùng đã bật chức năng.
+- Người dùng phải có cách dừng theo dõi/thu hồi chia sẻ dễ tìm và có hiệu lực.
+- Thu hồi chia sẻ phải ngăn các lần truy cập mới ngay khi máy chủ nhận lệnh. Phiên xem đang mở của người nhận phải bị đóng theo thiết kế hiện hành.
+- Chỉ người nhận đã được mời và chấp nhận mới được xem vị trí chia sẻ; việc tham gia nhóm không tự động cấp quyền xem vị trí.
+- Chủ thiết bị và người nhận đều có thể dừng chia sẻ theo quyền được thiết kế.
+- Không thu thập hoặc hiển thị dữ liệu ngoài mục đích chức năng; không được mô tả theo dõi chạy nền là không giới hạn khi Android/OEM có thể dừng.
+
+## 4. Bản đồ, thiết bị và đồng bộ vị trí
+
+- Bản đồ hiển thị các thiết bị mà tài khoản hiện tại được quyền xem; tách dữ liệu theo tài khoản và thiết bị.
+- Người dùng có thể thấy thiết bị, trạng thái theo dõi và thông tin cập nhật phù hợp; không tự suy ra trạng thái online chính xác nếu dữ liệu đã cũ.
+- Tần suất GPS thích ứng theo chuyển động/đứng yên; GPS ngoại tuyến được lưu trong hàng đợi SQLite mã hóa và đồng bộ khi có mạng.
+- Backend có endpoint tổng hợp làm mới vị trí các thiết bị được phép khoảng 30 giây/lần theo tài liệu hiện tại; không quảng cáo là real-time từng giây.
+- Durable Objects/WebSocket có ở backend nhưng Android hiện chưa kết nối WebSocket trực tiếp; không tuyên bố tính năng WebSocket live đã hoạt động trên app.
+- Android có thể trì hoãn WorkManager, GPS nền và thông báo do tiết kiệm pin, quyền bị thu hồi, force-stop hoặc chính sách OEM. Phải nêu rõ các giới hạn này.
+- Đồng bộ vị trí khi offline phải giữ hàng đợi an toàn, tránh trùng lặp và không gửi dữ liệu của tài khoản/thiết bị khác.
+
+## 5. Lịch sử vị trí, dữ liệu và xóa
+
+- Có lịch sử nhiều thiết bị, phân trang và chỉ người có quyền mới xem được.
+- Lịch sử được lưu theo chính sách đã công bố và có thể bị chủ thiết bị xóa; thao tác xóa toàn bộ lịch sử máy chủ cần xác nhận rõ ràng.
+- Hàng đợi GPS cục bộ được mã hóa bằng Android Keystore.
+- Khi xóa lịch sử, phải xóa đúng dữ liệu theo yêu cầu đã xác nhận và cập nhật UI/đồng bộ để không hiển thị dữ liệu cũ.
+- Không hứa lưu trữ vô hạn hoặc miễn phí vô hạn; D1, R2 và dịch vụ bản đồ có hạn mức/điều kiện riêng.
+- Cần bổ sung/hoàn thiện xuất dữ liệu, backup/restore và lưu trữ R2 theo lộ trình; chưa được giới thiệu là đã hoàn thành khi chưa có mã nguồn và kiểm thử.
+
+## 6. Geofence và thông báo
+
+- Geofence bật theo cấu hình người dùng; bán kính mặc định 200 m, có thể chỉnh trong phạm vi 50–2000 m.
+- Worker đánh giá GPS đã đồng bộ, lưu trạng thái và phát hiện sự kiện vào/ra vùng.
+- Chống thông báo trùng khi một sự kiện được nhận tại thiết bị rồi đồng bộ lại từ máy chủ.
+- Thông báo vị trí/geofence phải nêu đúng sự kiện và không tự bịa vị trí/trạng thái.
+- WorkManager có thể bị trì hoãn; server không thể đánh thức app sau khi Android force-stop.
+- **Điểm tài liệu cần xác minh:** README nói chỉ dùng Firebase Cloud Messaging (FCM) cho thông báo đẩy; docs/IMPLEMENTATION.md lại nói hiện không dùng FCM và thông báo được đồng bộ qua WorkManager/API rồi hiển thị cục bộ. Không tự thêm hoặc xóa FCM trước khi kiểm tra cấu hình và quyết định chính thức.
+
+## 7. Nhóm, chia sẻ và quản trị
+
+- Nhóm chỉ dùng để tổ chức thành viên/thiết bị; vào nhóm không tự động cấp quyền xem vị trí.
+- Quyền chia sẻ vị trí vẫn phải được chủ thiết bị cấp riêng; người nhận phải chấp nhận.
+- Màn hình quản trị hiện được tài liệu mô tả là chỉ đọc; chưa có quyền khóa/xóa người dùng. Không thêm hành động quản trị có tác động thật nếu chưa có yêu cầu rõ ràng và chính sách backend.
+- Danh sách thiết bị/tài khoản phải phân biệt trạng thái cấp quyền với tín hiệu hiện diện; trạng thái AUTU/ứng dụng cũ không được coi là thiết bị đang online.
+- Chỉ hiển thị thông tin thiết bị và hoạt động cần thiết; không thu thập IMEI, số sê-ri, MAC, GPS từ một thiết bị khác ngoài việc chủ thiết bị đã bật chức năng GPS-LIO trên chính thiết bị đó.
+
+## 8. Ngôn ngữ và giao diện
+
+- Theo tài liệu hiện tại, tiếng Việt là ngôn ngữ mặc định của giao diện GPS-LIO, không phụ thuộc ngôn ngữ hệ thống.
+- Tất cả màn hình app, đăng nhập, bản đồ, thiết bị, chia sẻ, lịch sử, vùng cảnh báo, nhóm, quản trị, cài đặt, trạng thái nền, thông báo và lỗi do app tạo ra phải dùng tiếng Việt.
+- Không đưa lỗi tiếng Anh nguyên văn từ Worker, Android hoặc MapLibre vào UI; ánh xạ sang tiếng Việt.
+- Các hộp thoại hệ thống Android/Google có thể vẫn theo ngôn ngữ hệ thống.
+- Bản đồ hỗ trợ sáng/tối; ưu tiên rõ ràng, gọn và hiển thị trạng thái/quyền chính xác.
+
+## 9. Bảo mật, phát hành và cập nhật
+
+- Google OAuth, Worker và D1 xử lý xác thực/quyền; kiểm tra session và quyền ở server.
+- Không lưu token, SESSION_SECRET, Cloudflare API token, private key hoặc signing secret trong repository hay APK.
+- Dùng chung keystore ký AILIO với AUTU-LIO và COC-LIO; không tạo khóa riêng mới hoặc đổi khóa giữa các bản cập nhật.
+- Bốn GitHub secrets ký APK phải được cấu hình riêng trong repository: AILIO_KEYSTORE_BASE64, AILIO_KEYSTORE_PASSWORD, AILIO_KEY_ALIAS, AILIO_KEY_PASSWORD.
+- Release APK phải được ký bằng cùng chứng thư, kiểm tra chữ ký, tăng versionCode và chỉ phát hành khi build thành công.
+- Ứng dụng tự kiểm tra bản cập nhật khi khởi động hoặc khi người dùng chủ động yêu cầu theo cấu hình hiện tại.
+- Không phân phối Debug APK như bản cập nhật chính thức; không tuyên bố đã có APK mới nếu chưa có artifact và chữ ký hợp lệ.
+
+## 10. Nghiệm thu thực tế còn phải theo dõi
+
+Theo docs/IMPLEMENTATION.md, các hạng mục còn phải kiểm tra/hoàn thiện gồm:
+- Đăng nhập thực tế trên điện thoại, đăng ký thiết bị và kiểm tra session.
+- Quy trình bật/dừng theo dõi, cấp/thu hồi quyền vị trí nền và hành vi trên các hãng Android.
+- Gửi GPS, hàng đợi offline, đồng bộ, chia sẻ, người nhận chấp nhận và thu hồi.
+- Xóa lịch sử toàn bộ và xác nhận không còn dữ liệu hiển thị/được truy cập trái phép.
+- Geofence và chống thông báo trùng.
+- Rà lại lựa chọn FCM so với WorkManager theo ghi chú mâu thuẫn ở mục 6.
+- WebSocket trực tiếp chưa có trên Android; xuất dữ liệu, backup/restore, R2 và hạn mức còn phải hoàn thiện.
+- Kiểm tra thiết bị thật về quyền nền, thông báo, pin, force-stop và tối ưu hóa OEM.
+
+## 11. Tài liệu tham chiếu phải đọc
+
+- README.md
+- docs/IMPLEMENTATION.md
+- docs/HUONG_DAN_CAU_HINH_VI.md
+- docs/NGON_NGU_MAC_DINH_VI.md
+- docs/AUTOMATION-TOOLKIT.md
+
+**Quy tắc cập nhật sổ:** Mọi yêu cầu mới phải được ghi ở đây cùng tài liệu kỹ thuật liên quan. Trạng thái triển khai phải dựa trên mã nguồn, CI và kiểm thử thiết bị; không đánh dấu hoàn thành chỉ từ việc có màn hình hoặc compile thành công.
