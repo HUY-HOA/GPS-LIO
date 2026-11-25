@@ -8,7 +8,7 @@
 - Package: `com.gps.lio`
 - Android tối thiểu: Android 8.0 (API 26)
 - Đăng nhập: Google OAuth; tài khoản Google có thể tự đăng ký
-- Backend: Cloudflare riêng cho GPS-LIO; chỉ dùng Firebase Cloud Messaging (FCM) để nhận thông báo đẩy, không dùng Firebase Auth/Firestore/Analytics
+- Backend: Cloudflare Workers/D1 riêng cho GPS-LIO; không yêu cầu Firebase SDK, Firebase Cloud Messaging (FCM), Firebase Auth, Firestore hoặc Analytics.
 - Worker đã triển khai: `https://gps-lio-api.gps-lio.workers.dev`
 - Website miễn phí riêng: `https://gps-lio.gps-lio.workers.dev`
 - Chính sách quyền riêng tư: `https://gps-lio.gps-lio.workers.dev/privacy`
@@ -20,7 +20,7 @@
 - Chia sẻ: vị trí trực tiếp và toàn bộ lịch sử được lưu; bắt buộc chủ thiết bị đồng ý và có thể thu hồi
 - Lịch sử: lưu đến khi người dùng xóa; áp dụng hạn mức, sao lưu và cảnh báo dung lượng
 - Ngôn ngữ: tiếng Việt
-- Thông báo cục bộ: sự kiện vị trí, geofence và trạng thái thiết bị được đồng bộ qua API/WorkManager khi tác vụ nền chạy hoặc sau khi gửi GPS; ứng dụng tự hiển thị thông báo cục bộ. Máy chủ không thể đánh thức ứng dụng đã bị Android force-stop.
+- Thông báo: Android Local Notification hiển thị sự kiện vị trí, geofence và trạng thái thiết bị; WorkManager đồng bộ/kiểm tra API Cloudflare khi có mạng. Chu kỳ định kỳ tối thiểu 15 phút và có thể bị Android/OEM trì hoãn; đây không phải push tức thời. Máy chủ không thể đánh thức ứng dụng đã bị Android force-stop.
 - Geofence: bật, bán kính mặc định 200 m và cho phép chỉnh sửa
 - Ký APK: dùng chung keystore AILIO với AUTU-LIO và COC-LIO; bốn giá trị bí mật lưu trong GitHub Secrets của từng repository
 
@@ -31,7 +31,7 @@ Giao diện, hướng dẫn quyền, lỗi, trạng thái theo dõi và thông b
 - Android: Kotlin, Jetpack Compose, MapLibre, SQLite mã hóa hàng đợi GPS bằng Android Keystore, foreground location service.
 - API: Cloudflare Workers. Phiên bản cập nhật được lưu trên Cloudflare; ứng dụng tự kiểm tra khi khởi động hoặc khi người dùng yêu cầu. Không cần Service Account hay Firebase Secret.
 - Dữ liệu chính: Cloudflare D1.
-- Cập nhật vị trí thiết bị được phép: API tổng hợp, làm mới khoảng 30 giây; Durable Objects/WebSocket đã có ở backend nhưng ứng dụng Android chưa nối WebSocket trực tiếp. Sự kiện đồng bộ vẫn dùng WorkManager/API; thông báo đẩy FCM dùng topic GPS-LIO riêng. FCM có thể hiển thị thông báo khi ứng dụng không mở, theo quyền Android và trạng thái thiết bị.
+- Cập nhật vị trí thiết bị được phép: API tổng hợp, làm mới khoảng 30 giây; Durable Objects/WebSocket đã có ở backend nhưng ứng dụng Android chưa nối WebSocket trực tiếp. Sự kiện được lấy qua WorkManager/API và hiển thị bằng Android Local Notification. Không sử dụng FCM hoặc dịch vụ push bên ngoài trong kiến trúc hiện tại; thông báo có thể đến trễ do giới hạn chạy nền của Android.
 - Lưu trữ tệp/xuất lịch sử: R2 khi cần.
 - CI: GitHub Actions. Không build APK cho đến khi có lệnh chính xác `BUILD APK`.
 
