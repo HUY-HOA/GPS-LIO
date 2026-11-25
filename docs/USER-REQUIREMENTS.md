@@ -60,7 +60,7 @@
 - Chống thông báo trùng khi một sự kiện được nhận tại thiết bị rồi đồng bộ lại từ máy chủ.
 - Thông báo vị trí/geofence phải nêu đúng sự kiện và không tự bịa vị trí/trạng thái.
 - WorkManager có thể bị trì hoãn; server không thể đánh thức app sau khi Android force-stop.
-- **Điểm tài liệu cần xác minh:** README nói chỉ dùng Firebase Cloud Messaging (FCM) cho thông báo đẩy; docs/IMPLEMENTATION.md lại nói hiện không dùng FCM và thông báo được đồng bộ qua WorkManager/API rồi hiển thị cục bộ. Không tự thêm hoặc xóa FCM trước khi kiểm tra cấu hình và quyết định chính thức.
+- **Quyết định đã chốt ngày 26/11/2026:** dùng Cloudflare Workers/D1 + WorkManager + Android Local Notification; không yêu cầu Firebase hoặc FCM. README hoặc tài liệu cũ còn nhắc FCM phải được đối chiếu và chỉnh cho khớp quyết định cùng mã nguồn thực tế. Không tuyên bố đã gỡ FCM nếu chưa kiểm tra dependency, manifest, service và backend.
 
 ## 7. Nhóm, chia sẻ và quản trị
 
@@ -109,3 +109,16 @@ Theo docs/IMPLEMENTATION.md, các hạng mục còn phải kiểm tra/hoàn thi�
 - docs/AUTOMATION-TOOLKIT.md
 
 **Quy tắc cập nhật sổ:** Mọi yêu cầu mới phải được ghi ở đây cùng tài liệu kỹ thuật liên quan. Trạng thái triển khai phải dựa trên mã nguồn, CI và kiểm thử thiết bị; không đánh dấu hoàn thành chỉ từ việc có màn hình hoặc compile thành công.
+
+## 12. Quyết định kiến trúc thông báo — dùng chung chuẩn không Firebase/FCM
+
+Quyết định ngày 26/11/2026: GPS-LIO dùng Cloudflare Workers + D1 + WorkManager + Android Local Notification làm phương án thông báo mặc định. Không yêu cầu Firebase hoặc FCM.
+
+- Workers cung cấp API sự kiện/thông báo; D1 lưu sự kiện, trạng thái nhận/đã đọc và quyền truy cập tương ứng.
+- WorkManager kiểm tra API khi có mạng; Android NotificationManager/NotificationCompat hiển thị thông báo cục bộ. Dùng notification channel phù hợp, quyền POST_NOTIFICATIONS và chống trùng theo event/notification ID.
+- Công việc định kỳ WorkManager có chu kỳ tối thiểu 15 phút; Android Doze, tiết kiệm pin và chính sách OEM có thể trì hoãn thêm. Không bảo đảm thông báo máy chủ tức thời hoặc đúng phút.
+- Sự kiện geofence có thể được phát hiện cục bộ khi thiết bị có vùng đã lưu và được đồng bộ từ máy chủ khi có mạng. Phải chống thông báo trùng giữa hai đường xử lý.
+- Nhắc bật lại theo dõi chỉ hiển thị thông báo yêu cầu người dùng mở ứng dụng và tự bật lại. Không tự khởi động GPS hoặc foreground service nếu người dùng chưa chủ động bật.
+- Quyền xem vị trí phải được Worker/API kiểm tra; thông báo không thay thế kiểm tra quyền. Không đưa tọa độ chính xác vào nội dung trên màn hình khóa khi không cần thiết.
+- Không thêm Firebase/FCM, OneSignal, Pushy, ntfy hoặc dịch vụ push bên ngoài cho kiến trúc mặc định. Chỉ xem xét nhà cung cấp push khác nếu chủ dự án yêu cầu riêng.
+- Mọi mô tả FCM trong README/tài liệu cũ phải được cập nhật để khớp quyết định này sau khi đối chiếu mã nguồn; không được tuyên bố FCM đã bị gỡ nếu chưa kiểm tra dependency, manifest, service và backend thực tế.
