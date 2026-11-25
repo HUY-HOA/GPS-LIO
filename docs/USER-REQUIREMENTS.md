@@ -122,3 +122,19 @@ Quyết định ngày 26/11/2026: GPS-LIO dùng Cloudflare Workers + D1 + WorkMa
 - Quyền xem vị trí phải được Worker/API kiểm tra; thông báo không thay thế kiểm tra quyền. Không đưa tọa độ chính xác vào nội dung trên màn hình khóa khi không cần thiết.
 - Không thêm Firebase/FCM, OneSignal, Pushy, ntfy hoặc dịch vụ push bên ngoài cho kiến trúc mặc định. Chỉ xem xét nhà cung cấp push khác nếu chủ dự án yêu cầu riêng.
 - Mọi mô tả FCM trong README/tài liệu cũ phải được cập nhật để khớp quyết định này sau khi đối chiếu mã nguồn; không được tuyên bố FCM đã bị gỡ nếu chưa kiểm tra dependency, manifest, service và backend thực tế.
+
+## 13. Baseline bảo mật cho repository Public
+
+Quyết định bảo mật ngày 26/11/2026:
+
+- GitHub là nguồn mã chính; Cloudflare là môi trường chạy Worker và lưu dữ liệu/bí mật. Không sửa nóng Production làm lệch repository.
+- Workflow Pull Request chỉ được dùng quyền tối thiểu contents: read; không nhận Cloudflare API Token, OWNER secret hoặc signing secrets AILIO. Không dùng secret trong job build mã từ nhánh PR.
+- Workflow PR không được giải mã keystore, ký Release APK hoặc tạo artifact Release đã ký. Chỉ workflow Release trên main sau khi chủ dự án chấp thuận và phát lệnh BUILD APK được dùng signing secrets.
+- Cloudflare API Token GPS-LIO phải tách riêng, giới hạn đúng account GPS-LIO và đúng quyền Workers/D1 cần thiết. Không dùng token quản trị toàn tài khoản hoặc chia sẻ với hai ứng dụng khác.
+- Worker Secrets lưu OWNER_GOOGLE_SUB và bí mật vận hành; vars chỉ chứa cấu hình công khai. D1 chỉ truy cập qua binding Worker có kiểm tra session/quyền; không cấp D1 admin credential cho ứng dụng Android.
+- GitHub token ở Worker cập nhật APK chỉ được dùng fine-grained quyền đọc Contents/Metadata của repository GPS-LIO; không cấp write, administration, workflow hay quyền repository khác nếu không cần.
+- Bảo vệ main bằng branch protection/ruleset: giới hạn người có quyền ghi, bắt buộc PR review/status checks, chặn force-push và xóa nhánh. Phải kiểm tra trực tiếp trong GitHub Settings vì kết nối hiện tại không có quyền đọc/chỉnh branch protection.
+- Bật Secret scanning, Push protection, Dependabot alerts/security updates nếu tính năng được cung cấp. Nếu bí mật từng được commit, phải thu hồi/rotate trước, rồi mới xử lý lịch sử.
+- Worker phải xác minh session, chủ thiết bị, quyền chia sẻ và quyền xem trước khi trả vị trí/lịch sử. Không để thông tin tọa độ hay dữ liệu riêng tư lọt vào log hoặc thông báo màn hình khóa không cần thiết.
+- Không đưa vị trí, session token, secret, private key hoặc dữ liệu cá nhân vào log/commit/issue. Không tạo endpoint debug để trả secret hoặc dump environment.
+- Không tự xoay/xóa secret đang vận hành khi chưa đánh giá tác động và chuẩn bị rollback.
