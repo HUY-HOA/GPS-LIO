@@ -6,6 +6,11 @@ on:
       - main
     paths:
       - ".github/workflows/build-apk.yml"
+      - "app/**"
+      - "*.gradle.kts"
+      - "gradle/**"
+      - "gradle.properties"
+      - "settings.gradle.kts"
 
 permissions:
   contents: read
