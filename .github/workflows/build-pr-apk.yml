@@ -1,0 +1,93 @@
+name: Build GPS-LIO updater PR APK
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gps-lio-pr-apk-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: github.event.pull_request.head.ref == 'fix/updater-progress-install-2026-11-26' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout exact updater-fix commit
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK platform and build tools
+        run: sdkmanager --channel=3 --install "platforms;android-37.0" "build-tools;37.0.0"
+
+      - name: Set up Gradle 9.6.0
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: "9.6.0"
+
+      - name: Prepare shared release signing key
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.AILIO_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.AILIO_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.AILIO_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.AILIO_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_BASE64"
+          test -n "$STORE_PASSWORD"
+          test -n "$KEY_ALIAS"
+          test -n "$KEY_PASSWORD"
+          KEYSTORE_PATH="$RUNNER_TEMP/gps-lio-release.p12"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          chmod 600 "$KEYSTORE_PATH"
+          keytool -list -keystore "$KEYSTORE_PATH" -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+          echo "GPS_LIO_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+
+      - name: Build signed Release APK
+        env:
+          GPS_LIO_KEYSTORE_PASSWORD: ${{ secrets.AILIO_KEYSTORE_PASSWORD }}
+          GPS_LIO_KEY_ALIAS: ${{ secrets.AILIO_KEY_ALIAS }}
+          GPS_LIO_KEY_PASSWORD: ${{ secrets.AILIO_KEY_PASSWORD }}
+          GPS_LIO_VERSION_CODE: ${{ github.run_number }}
+          GPS_LIO_VERSION_NAME: 0.2.${{ github.run_number }}
+        run: gradle --no-daemon --build-cache --parallel --console=plain :app:assembleRelease
+
+      - name: Verify APK signature and calculate SHA-256
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose --print-certs "$APK"
+          sha256sum "$APK" | tee "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove temporary signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/gps-lio-release.p12"
+
+      - name: Upload updater-fix APK artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GPS-LIO-updater-fix-PR-${{ github.event.pull_request.number }}
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 14
