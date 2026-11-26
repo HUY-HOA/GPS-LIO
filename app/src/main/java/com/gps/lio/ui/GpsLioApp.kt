@@ -182,6 +182,20 @@ fun GpsLioApp() {
     val tracking by TrackingState.isTracking.collectAsState()
     val lastFix by TrackingState.lastFix.collectAsState()
     val status by TrackingState.status.collectAsState()
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
+
+    LaunchedEffect(loggedUser?.optString("id")) {
+        if (loggedUser == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return@LaunchedEffect
+        val permissionPrefs = context.getSharedPreferences("gps_lio_notification_permission", Context.MODE_PRIVATE)
+        if (!permissionPrefs.getBoolean("requested_v1", false)) {
+            permissionPrefs.edit().putBoolean("requested_v1", true).apply()
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
 
     LaunchedEffect(message) {
         val shownMessage = message
