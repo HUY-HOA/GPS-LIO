@@ -780,6 +780,7 @@ object AppUpdateManager {
                 }
                 val safeVersion = version.replace(Regex("[^A-Za-z0-9._-]"), "_")
                 val output = File(context.cacheDir, "lio-update-" + safeVersion + ".apk")
+                reconstructedApk = output
                 val patchInput = context.contentResolver.openInputStream(uri)
                     ?: throw IOException("Không mở được dữ liệu bản vá.")
                 patchInput.use { applyDelta(baseApk, it, output, targetSize) }
@@ -788,7 +789,6 @@ object AppUpdateManager {
                     output.delete()
                     throw IOException("SHA-256 của APK dựng lại không khớp.")
                 }
-                reconstructedApk = output
             } catch (error: Exception) {
                 reconstructedApk?.delete()
                 fallbackToFullDownload(
