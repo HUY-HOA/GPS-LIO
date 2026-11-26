@@ -36,21 +36,19 @@ jobs:
       - name: Validate configuration and Cloudflare credentials
         shell: bash
         env:
-          CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: \${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -euo pipefail
-          # A leading backslash was accidentally included when these existing
-          # GitHub secrets were originally pasted. Normalize in-memory only.
-          CLOUDFLARE_API_TOKEN="\${CLOUDFLARE_API_TOKEN#\\\\}"
-          CLOUDFLARE_ACCOUNT_ID="\${CLOUDFLARE_ACCOUNT_ID#\\\\}"
+          CLOUDFLARE_API_TOKEN="${CLOUDFLARE_API_TOKEN#\\}"
+          CLOUDFLARE_ACCOUNT_ID="${CLOUDFLARE_ACCOUNT_ID#\\}"
           export CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID
           test -n "$CLOUDFLARE_API_TOKEN" || {
             echo "::error::Missing CLOUDFLARE_API_TOKEN."
             exit 1
           }
           [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]] || {
-            echo "::error::CLOUDFLARE_ACCOUNT_ID is invalid after removing the accidental leading backslash."
+            echo "::error::CLOUDFLARE_ACCOUNT_ID is invalid after normalization."
             exit 1
           }
           cp cloudflare/update-worker.js "$RUNNER_TEMP/update-worker.mjs"
@@ -58,14 +56,14 @@ jobs:
           node -e 'const fs=require("fs"); const c=JSON.parse(fs.readFileSync("cloudflare/wrangler.update.jsonc","utf8")); if(c.name!=="gps-lio-updates"||c.main!=="update-worker.js"||c.workers_dev!==true) process.exit(1);'
 
       - name: Deploy GPS-LIO update Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -euo pipefail
-          export CLOUDFLARE_API_TOKEN="\${CLOUDFLARE_API_TOKEN#\\\\}"
-          export CLOUDFLARE_ACCOUNT_ID="\${CLOUDFLARE_ACCOUNT_ID#\\\\}"
+          export CLOUDFLARE_API_TOKEN="${CLOUDFLARE_API_TOKEN#\\}"
+          export CLOUDFLARE_ACCOUNT_ID="${CLOUDFLARE_ACCOUNT_ID#\\}"
           npx --yes wrangler@4 deploy --config cloudflare/wrangler.update.jsonc
-        env:
-          CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: \${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
       - name: Verify deployed updater endpoints
         shell: bash
