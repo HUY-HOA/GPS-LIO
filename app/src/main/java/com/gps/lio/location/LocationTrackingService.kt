@@ -1,6 +1,7 @@
 package com.gps.lio.location
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -68,6 +69,7 @@ class LocationTrackingService : Service(), LocationListener {
         }
     }
 
+    @SuppressLint("MissingPermission")
     private fun startTracking() {
         if (TrackingState.isTracking.value) return
         if (SessionStore.token(this).isNullOrBlank()) {
@@ -277,6 +279,7 @@ class LocationTrackingService : Service(), LocationListener {
         )
     }
 
+    @SuppressLint("MissingPermission")
     private fun refreshLocationUpdates() {
         val gpsEnabled = runCatching {
             locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)
@@ -287,30 +290,51 @@ class LocationTrackingService : Service(), LocationListener {
         requestLocationUpdatesForMode(gpsEnabled, networkEnabled)
     }
 
+    @SuppressLint("MissingPermission")
     private fun requestLocationUpdatesForMode(gpsEnabled: Boolean, networkEnabled: Boolean) {
         locationManager.removeUpdates(this)
         val looper = locationLooper ?: Looper.getMainLooper()
+        val finePermissionGranted = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val coarsePermissionGranted = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
 
-        if (gpsEnabled) {
-            locationManager.requestLocationUpdates(
-                LocationManager.GPS_PROVIDER,
-                if (movingMode) MOVING_GPS_INTERVAL_MILLIS else STATIONARY_GPS_INTERVAL_MILLIS,
-                0f,
-                this,
-                looper
-            )
+        if (!finePermissionGranted) {
+            TrackingState.setStatus("Quyền vị trí chính xác đã bị thu hồi. Hãy cấp lại quyền để tiếp tục theo dõi.")
+            stopTracking()
+            return
         }
-        if (networkEnabled) {
-            locationManager.requestLocationUpdates(
-                LocationManager.NETWORK_PROVIDER,
-                if (movingMode) MOVING_NETWORK_INTERVAL_MILLIS else STATIONARY_NETWORK_INTERVAL_MILLIS,
-                0f,
-                this,
-                looper
-            )
+
+        try {
+            if (gpsEnabled && finePermissionGranted) {
+                locationManager.requestLocationUpdates(
+                    LocationManager.GPS_PROVIDER,
+                    if (movingMode) MOVING_GPS_INTERVAL_MILLIS else STATIONARY_GPS_INTERVAL_MILLIS,
+                    0f,
+                    this,
+                    looper
+                )
+            }
+            if (networkEnabled && (finePermissionGranted || coarsePermissionGranted)) {
+                locationManager.requestLocationUpdates(
+                    LocationManager.NETWORK_PROVIDER,
+                    if (movingMode) MOVING_NETWORK_INTERVAL_MILLIS else STATIONARY_NETWORK_INTERVAL_MILLIS,
+                    0f,
+                    this,
+                    looper
+                )
+            }
+        } catch (_: SecurityException) {
+            TrackingState.setStatus("Quyền vị trí đã thay đổi. Hãy cấp lại quyền để tiếp tục theo dõi.")
+            stopTracking()
         }
     }
 
+    @SuppressLint("MissingPermission")
     override fun onProviderDisabled(provider: String) {
         val hasAnyProvider = runCatching {
             locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER) ||
@@ -329,6 +353,7 @@ class LocationTrackingService : Service(), LocationListener {
         }
     }
 
+    @SuppressLint("MissingPermission")
     override fun onProviderEnabled(provider: String) {
         refreshLocationUpdates()
         TrackingState.setStatus("Nguồn vị trí đã bật: " + provider)
@@ -337,6 +362,7 @@ class LocationTrackingService : Service(), LocationListener {
     @Deprecated("Deprecated by the platform; retained for compatibility with API 26+")
     override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) = Unit
 
+    @SuppressLint("MissingPermission")
     private fun stopTracking() {
         runCatching { locationManager.removeUpdates(this) }
         // Flush any last encrypted points when the user stops tracking.
@@ -394,6 +420,7 @@ class LocationTrackingService : Service(), LocationListener {
         locationLooper = null
     }
 
+    @SuppressLint("MissingPermission")
     override fun onDestroy() {
         runCatching { locationManager.removeUpdates(this) }
         releaseLocationThread()
