@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import java.nio.charset.StandardCharsets
 import java.util.UUID
@@ -22,7 +23,7 @@ object EventNotificationHelper {
      * received locally and later from Cloudflare is shown only once.
      *
      * Returns true when the event is already shown or has now been displayed.
-     * Returns false only when Android notification permission is not available.
+     * Returns false when Android notification permission or the app/channel notification setting is disabled.
      */
     fun show(
         context: Context,
@@ -38,6 +39,7 @@ object EventNotificationHelper {
                 Manifest.permission.POST_NOTIFICATIONS
             ) != PackageManager.PERMISSION_GRANTED
         ) return false
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
 
         val preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val storedKey = dedupeKey?.let(::dedupePreferenceKey)
@@ -55,6 +57,10 @@ object EventNotificationHelper {
                 )
             )
         }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            manager.getNotificationChannel(CHANNEL_ID)?.importance == NotificationManager.IMPORTANCE_NONE
+        ) return false
 
         val notificationId = dedupeKey?.let(::stableNotificationId) ?: id.hashCode()
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)

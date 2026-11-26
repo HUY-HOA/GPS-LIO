@@ -23,11 +23,21 @@ class LocationSyncWorker(
                 return Result.success()
             }
 
-            ApiClient.syncPending(applicationContext)
-            kotlinx.coroutines.runBlocking {
-                ApiClient.pollNotifications(applicationContext)
+            var syncFailed = false
+            runCatching {
+                ApiClient.syncPending(applicationContext)
+            }.onFailure {
+                syncFailed = true
             }
-            Result.success()
+            // Notification delivery must still run when a queued GPS upload fails.
+            runCatching {
+                kotlinx.coroutines.runBlocking {
+                    ApiClient.pollNotifications(applicationContext)
+                }
+            }.onFailure {
+                syncFailed = true
+            }
+            if (syncFailed) Result.retry() else Result.success()
         } catch (_: Exception) {
             Result.retry()
         }
