@@ -207,10 +207,11 @@ fun GpsLioApp() {
 
     LaunchedEffect(loggedUser) {
         if (loggedUser != null) {
+            // Notification polling must be scheduled even if the initial device registration has a network failure.
+            SyncScheduler.enqueue(context)
             try {
                 ApiClient.registerCurrentDevice(context)
                 runCatching { ApiClient.geofences(context) }
-                SyncScheduler.enqueue(context)
             } catch (error: Exception) {
                 if (error is ApiClient.ApiException && error.statusCode == 401) {
                     LocationTrackingService.stop(context)
