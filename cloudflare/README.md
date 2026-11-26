@@ -2,9 +2,9 @@
 
 Backend chạy trong Cloudflare account riêng của GPS-LIO. Không sử dụng Firebase. D1 `gps-lio-db` đã được tạo ở khu vực APAC; ID được lưu trong `wrangler.jsonc`.
 
-## Giới hạn thông báo khi không dùng FCM
+## Đồng bộ thông báo nền không dùng FCM
 
-Không có Firebase Cloud Messaging hoặc dịch vụ push tương đương. Android hiện lấy thông báo từ API `/notifications` qua WorkManager khi tác vụ đồng bộ chạy hoặc sau khi gửi GPS, rồi hiển thị thông báo cục bộ. Tác vụ nền có thể bị Android trì hoãn; khi ứng dụng bị force-stop, máy chủ không thể tự đánh thức ứng dụng. Các sự kiện bị lỡ sẽ được đồng bộ khi ứng dụng hoạt động trở lại.
+Cloudflare Worker lưu sự kiện trong D1 theo đúng người nhận; GET /notifications chỉ trả về thông báo của phiên hiện tại và POST /notifications/:id/read chỉ đánh dấu đã đọc của chính tài khoản đó. OWNER có thể gửi thông báo CUSTOMER qua POST /admin/notifications; công bố bản cập nhật qua POST /admin/app-update-policy cũng tự tạo thông báo.\n\nAndroid dùng WorkManager khi có mạng, kiểm tra một lần sau khi đăng nhập và định kỳ tối thiểu 15 phút; NotificationCompat/Android NotificationManager hiển thị thông báo cục bộ. Trên Android 13+, người dùng cần cấp quyền POST_NOTIFICATIONS. Khi quyền chưa có, thông báo vẫn nằm trên D1 để đồng bộ sau. Đây là polling, không phải push tức thời: Android Doze, tối ưu pin, chính sách OEM, mất mạng hoặc force-stop có thể trì hoãn hay ngừng kiểm tra; máy chủ không thể tự đánh thức ứng dụng đã bị force-stop. Không sử dụng Firebase/FCM hay dịch vụ push ngoài.
 
 ## Phân quyền chủ sở hữu theo Google ID
 
