@@ -693,6 +693,41 @@ async function handleAdmin(
   if (!url.pathname.startsWith("/admin/")) return null;
   if (user.role !== "OWNER") return failure(request, env, "Chỉ chủ sở hữu được xem mục này", 403);
 
+  if (url.pathname === "/admin/notifications" && request.method === "POST") {
+    const body = await readJson<{
+      type?: unknown;
+      title?: unknown;
+      body?: unknown;
+      targetUserId?: unknown;
+    }>(request) || {};
+    const type = typeof body.type === "string" ? body.type.trim().toLowerCase() : "announcement";
+    const title = typeof body.title === "string" ? body.title.trim() : "";
+    const message = typeof body.body === "string" ? body.body.trim() : "";
+    const targetUserId = typeof body.targetUserId === "string" ? body.targetUserId.trim() : "";
+    const allowedTypes = new Set(["announcement", "community", "update", "account", "system"]);
+    if (!allowedTypes.has(type) || !title || title.length > 120 || !message || message.length > 1000) {
+      return failure(request, env, "Loại, tiêu đề hoặc nội dung thông báo không hợp lệ", 400);
+    }
+    if (targetUserId && !/^[0-9a-f-]{36}$/i.test(targetUserId)) {
+      return failure(request, env, "Mã tài khoản nhận thông báo không hợp lệ", 400);
+    }
+    const createdAt = Date.now();
+    const payloadJson = "{}";
+    const sql = targetUserId
+      ? "INSERT INTO notifications (id, user_id, type, title, body, payload_json, created_at) " +
+        "SELECT lower(hex(randomblob(16))), id, ?, ?, ?, ?, ? FROM users WHERE role = 'CUSTOMER' AND id = ?"
+      : "INSERT INTO notifications (id, user_id, type, title, body, payload_json, created_at) " +
+        "SELECT lower(hex(randomblob(16))), id, ?, ?, ?, ?, ? FROM users WHERE role = 'CUSTOMER'";
+    const statement = env.DB.prepare(sql);
+    const result = targetUserId
+      ? await statement.bind(type, title, message, payloadJson, createdAt, targetUserId).run()
+      : await statement.bind(type, title, message, payloadJson, createdAt).run();
+    return response(request, env, {
+      sent: Number(result.meta.changes || 0),
+      targetUserId: targetUserId || null
+    }, 201);
+  }
+
   if (url.pathname === "/admin/app-update-policy" && request.method === "POST") {
     const body = await readJson<{ announcement?: unknown; version?: unknown; manifest?: unknown }>(request) || {};
     if (body.announcement !== true) {
@@ -734,9 +769,20 @@ async function handleAdmin(
       "updated_by_user_id = excluded.updated_by_user_id"
     ).bind(version, JSON.stringify(announcedManifest), now, user.id).run();
 
+    const notificationResult = await env.DB.prepare(
+      "INSERT INTO notifications (id, user_id, type, title, body, payload_json, created_at) " +
+      "SELECT lower(hex(randomblob(16))), id, 'update', ?, ?, ?, ? FROM users WHERE role = 'CUSTOMER'"
+    ).bind(
+      "Có bản cập nhật GPS-LIO",
+      "Phiên bản " + version + " đã được công bố. Mở GPS-LIO để kiểm tra cập nhật.",
+      JSON.stringify({ version }),
+      Date.now()
+    ).run();
+
     return response(request, env, {
       updated: true,
       announcementSent: true,
+      notificationsCreated: Number(notificationResult.meta.changes || 0),
       version,
       mandatory: false,
       requiredVersion: version,
