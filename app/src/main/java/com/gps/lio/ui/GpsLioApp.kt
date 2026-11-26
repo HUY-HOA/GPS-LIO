@@ -97,6 +97,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -1816,7 +1817,7 @@ private fun AdminScreen(
 }
 
 private fun historyDateKey(point: JSONObject): String =
-    java.text.SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+    java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US)
         .format(Date(point.optLong("captured_at")))
 
 private fun historyDateLabel(key: String): String {
@@ -1999,6 +2000,7 @@ private fun HistoryScreen(
     onDeleteHistory: () -> Unit,
     onLoadMore: () -> Unit
 ) {
+    val historyLocale = LocalConfiguration.current.locales[0]
     var confirmDelete by remember(selectedDeviceId) { mutableStateOf(false) }
     var selectedDayKey by remember(selectedDeviceId) { mutableStateOf("") }
     val availableDays = remember(history) {
@@ -2051,7 +2053,7 @@ private fun HistoryScreen(
                                 runCatching {
                                     java.text.SimpleDateFormat("dd/MM/yyyy", Locale.US)
                                         .parse(day)?.let {
-                                            java.text.SimpleDateFormat("dd/MM", Locale.getDefault()).format(it)
+                                            java.text.SimpleDateFormat("dd/MM", historyLocale).format(it)
                                         }
                                 }.getOrNull() ?: day,
                                 style = MaterialTheme.typography.labelSmall
@@ -2081,12 +2083,12 @@ private fun HistoryScreen(
                     ) {
                         Icon(Icons.Outlined.Route, contentDescription = null, modifier = Modifier.size(14.dp))
                         Text(
-                            String.format(Locale.getDefault(), "%.1f km", totalDistance / 1_000.0),
+                            String.format(historyLocale, "%.1f km", totalDistance / 1_000.0),
                             style = MaterialTheme.typography.labelSmall
                         )
                         Icon(Icons.Outlined.Speed, contentDescription = null, modifier = Modifier.size(14.dp))
                         Text(
-                            String.format(Locale.getDefault(), "%.0f km/h", maximumSpeed * 3.6),
+                            String.format(historyLocale, "%.0f km/h", maximumSpeed * 3.6),
                             style = MaterialTheme.typography.labelSmall
                         )
                         Icon(Icons.Outlined.AccessTime, contentDescription = null, modifier = Modifier.size(14.dp))
@@ -2157,7 +2159,7 @@ private fun HistoryScreen(
                     val state = point.optString("motion_state").ifBlank { "UNKNOWN" }
                     val speed = point.optDouble("speed_meters_per_second", -1.0)
                     val speedText = if (speed >= 0.0) {
-                        String.format(Locale.getDefault(), "%.0f km/h", speed * 3.6)
+                        String.format(historyLocale, "%.0f km/h", speed * 3.6)
                     } else {
                         "Chưa có tốc độ"
                     }
