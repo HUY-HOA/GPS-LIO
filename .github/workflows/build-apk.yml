@@ -1,5 +1,5 @@
 name: GPS-LIO APK build from updater fix PR
-# Version 0.2.210 is intentionally above the current main release 0.2.209 for update-install validation.
+# Version 0.2.212 is intentionally above the current stable release 0.2.211.
 
 on:
   pull_request:
@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'fix/updater-progress-install-2026-11-26' && github.event.pull_request.head.repo.full_name == 'HUY-HOA/GPS-LIO'
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'build/release-apk-owner-request-2026-11-27' && github.event.pull_request.head.repo.full_name == 'HUY-HOA/GPS-LIO'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -77,8 +77,8 @@ jobs:
       - name: Set GPS-LIO build version
         shell: bash
         run: |
-          echo "GPS_LIO_VERSION_CODE=210" >> "$GITHUB_ENV"
-          echo "GPS_LIO_VERSION_NAME=0.2.210" >> "$GITHUB_ENV"
+          echo "GPS_LIO_VERSION_CODE=212" >> "$GITHUB_ENV"
+          echo "GPS_LIO_VERSION_NAME=0.2.212" >> "$GITHUB_ENV"
 
       - name: Lint and build signed GPS-LIO Release APK
         timeout-minutes: 30
