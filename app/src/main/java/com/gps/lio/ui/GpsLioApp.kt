@@ -1594,6 +1594,19 @@ private fun SettingsScreen(
                     }
                 }
             }
+            item {
+                HorizontalDivider()
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        "Phiên bản hiện tại: GPS-LIO v${com.gps.lio.BuildConfig.VERSION_NAME}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
         }
 
     }
