@@ -1071,9 +1071,9 @@ async function handleDevices(
       "FROM devices d JOIN users owner ON owner.id = d.owner_user_id " +
       "LEFT JOIN shares s ON s.device_id = d.id " +
       "AND s.recipient_user_id = ? AND s.status = 'accepted' " +
-      "WHERE d.owner_user_id = ? OR s.id IS NOT NULL " +
+      "WHERE ? = 'OWNER' OR d.owner_user_id = ? OR s.id IS NOT NULL " +
       "ORDER BY d.last_seen_at DESC"
-    ).bind(user.id, user.id, user.id, user.id).all();
+    ).bind(user.id, user.id, user.id, user.role, user.id).all();
     return response(request, env, { devices: result.results });
   }
 
