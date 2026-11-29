@@ -224,7 +224,7 @@ function isValidLocationInput(value: unknown, now: number): value is LocationInp
   return typeof item.id === "string" &&
     item.id.length > 0 &&
     item.id.length <= 100 &&
-    !/[\\x00-\\x1f\\x7f]/.test(item.id) &&
+    !/[\x00-\x1f\x7f]/.test(item.id) &&
     validCoordinate(item.latitude, item.longitude) &&
     typeof item.capturedAt === "number" &&
     Number.isSafeInteger(item.capturedAt) &&
