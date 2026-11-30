@@ -138,10 +138,36 @@ const MAX_REQUEST_BODY_BYTES = 256 * 1024;
 async function readJson<T>(request: Request): Promise<T | null> {
   const declaredLength = Number(request.headers.get("content-length") || "0");
   if (Number.isFinite(declaredLength) && declaredLength > MAX_REQUEST_BODY_BYTES) return null;
+  if (!request.body) return null;
+
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
   try {
-    const body = await request.text();
-    if (new TextEncoder().encode(body).byteLength > MAX_REQUEST_BODY_BYTES) return null;
-    return JSON.parse(body) as T;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > MAX_REQUEST_BODY_BYTES) {
+        try { await reader.cancel(); } catch {}
+        return null;
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return null;
+  } finally {
+    try { reader.releaseLock(); } catch {}
+  }
+
+  const bytes = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try {
+    return JSON.parse(new TextDecoder().decode(bytes)) as T;
   } catch {
     return null;
   }
@@ -185,6 +211,32 @@ function validCoordinate(latitude: unknown, longitude: unknown): boolean {
     Number.isFinite(longitude) &&
     longitude >= -180 &&
     longitude <= 180;
+}
+
+function validOptionalLocationNumber(value: unknown, min: number, max: number): boolean {
+  return value === undefined || value === null ||
+    (typeof value === "number" && Number.isFinite(value) && value >= min && value <= max);
+}
+
+function isValidLocationInput(value: unknown, now: number): value is LocationInput {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const item = value as Record<string, unknown>;
+  return typeof item.id === "string" &&
+    item.id.length > 0 &&
+    item.id.length <= 100 &&
+    !/[\x00-\x1f\x7f]/.test(item.id) &&
+    validCoordinate(item.latitude, item.longitude) &&
+    typeof item.capturedAt === "number" &&
+    Number.isSafeInteger(item.capturedAt) &&
+    item.capturedAt >= 0 &&
+    item.capturedAt <= now + 5 * 60 * 1000 &&
+    validOptionalLocationNumber(item.accuracyMeters, 0, 100000) &&
+    validOptionalLocationNumber(item.speedMetersPerSecond, 0, 1000) &&
+    validOptionalLocationNumber(item.altitudeMeters, -20000, 100000) &&
+    validOptionalLocationNumber(item.accelerationMetersPerSecondSquared, -1000, 1000) &&
+    (item.motionState === undefined || item.motionState === null ||
+      (typeof item.motionState === "string" && item.motionState.length <= 24 &&
+        /^[A-Z_]{2,24}$/.test(item.motionState)));
 }
 
 function distanceMeters(
@@ -405,13 +457,10 @@ async function canAccessDevice(
   const row = await env.DB.prepare(
     "SELECT d.id FROM devices d WHERE d.id = ? AND d.owner_user_id = ? " +
     "UNION " +
-    "SELECT d.id FROM devices d WHERE d.id = ? AND EXISTS (" +
-    "SELECT 1 FROM users viewer WHERE viewer.id = ? AND viewer.role = 'OWNER') " +
-    "UNION " +
     "SELECT s.device_id FROM shares s WHERE s.device_id = ? " +
     "AND s.recipient_user_id = ? AND s.status = 'accepted' AND s." + column + " = 1 " +
     "LIMIT 1"
-  ).bind(deviceId, userId, deviceId, userId, deviceId, userId).first<{ id: string }>();
+  ).bind(deviceId, userId, deviceId, userId).first<{ id: string }>();
   return !!row;
 }
 
@@ -1017,18 +1066,14 @@ async function handleDevices(
       "SELECT DISTINCT d.id, d.name, d.device_model, d.owner_user_id, " +
       "owner.email AS owner_email, owner.display_name AS owner_display_name, " +
       "owner.picture_url AS owner_picture_url, d.created_at, d.last_seen_at, " +
-      "CASE WHEN d.owner_user_id = ? OR ? = 'OWNER' THEN 1 ELSE COALESCE(s.can_live, 0) END AS can_live, " +
-      "CASE WHEN d.owner_user_id = ? OR ? = 'OWNER' THEN 1 ELSE COALESCE(s.can_history, 0) END AS can_history " +
+      "CASE WHEN d.owner_user_id = ? THEN 1 ELSE COALESCE(s.can_live, 0) END AS can_live, " +
+      "CASE WHEN d.owner_user_id = ? THEN 1 ELSE COALESCE(s.can_history, 0) END AS can_history " +
       "FROM devices d JOIN users owner ON owner.id = d.owner_user_id " +
       "LEFT JOIN shares s ON s.device_id = d.id " +
       "AND s.recipient_user_id = ? AND s.status = 'accepted' " +
       "WHERE ? = 'OWNER' OR d.owner_user_id = ? OR s.id IS NOT NULL " +
       "ORDER BY d.last_seen_at DESC"
-    ).bind(
-      user.id, user.role,
-      user.id, user.role,
-      user.id, user.role, user.id
-    ).all();
+    ).bind(user.id, user.id, user.id, user.role, user.id).all();
     return response(request, env, { devices: result.results });
   }
 
@@ -1201,7 +1246,7 @@ async function handleLiveOverview(
     "FROM devices d " +
     "JOIN users owner ON owner.id = d.owner_user_id " +
     "JOIN locations l ON l.device_id = d.id " +
-    "WHERE (? = 'OWNER' OR d.owner_user_id = ? OR EXISTS (" +
+    "WHERE (d.owner_user_id = ? OR EXISTS (" +
     "SELECT 1 FROM shares s WHERE s.device_id = d.id " +
     "AND s.recipient_user_id = ? AND s.status = 'accepted' AND s.can_live = 1)) " +
     "AND NOT EXISTS (" +
@@ -1209,7 +1254,7 @@ async function handleLiveOverview(
     "AND (newer.captured_at > l.captured_at OR " +
     "(newer.captured_at = l.captured_at AND newer.id > l.id))) " +
     "ORDER BY owner.display_name, d.name"
-  ).bind(user.role, user.id, user.id).all();
+  ).bind(user.id, user.id).all();
 
   return response(request, env, { locations: result.results });
 }
@@ -1236,12 +1281,7 @@ async function handleLocationRoutes(
     const accepted: LocationInput[] = [];
 
     for (const item of input) {
-      if (!item.id || item.id.length > 100 ||
-          !validCoordinate(item.latitude, item.longitude) ||
-          typeof item.capturedAt !== "number" ||
-          !Number.isFinite(item.capturedAt)) {
-        continue;
-      }
+      if (!isValidLocationInput(item, now)) continue;
       accepted.push(item);
       statements.push(
         env.DB.prepare(
@@ -1308,20 +1348,31 @@ async function handleLocationRoutes(
       "WHERE id = ? AND (offline_alert_at IS NOT NULL OR last_seen_at <= ?)"
     ).bind(now, deviceId, now - 60_000).run();
 
-    const latest = accepted[accepted.length - 1];
-    const room = env.LIVE_ROOMS.get(env.LIVE_ROOMS.idFromName(deviceId));
-    await room.fetch("https://live.internal/publish", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        deviceId,
-        id: latest.id,
-        latitude: latest.latitude,
-        longitude: latest.longitude,
-        accuracyMeters: latest.accuracyMeters ?? null,
-        capturedAt: latest.capturedAt
-      })
-    });
+    const latest = await env.DB.prepare(
+      "SELECT id, latitude, longitude, accuracy_meters, captured_at " +
+      "FROM locations WHERE device_id = ? ORDER BY captured_at DESC, id DESC LIMIT 1"
+    ).bind(deviceId).first<{
+      id: string;
+      latitude: number;
+      longitude: number;
+      accuracy_meters: number | null;
+      captured_at: number;
+    }>();
+    if (latest) {
+      const room = env.LIVE_ROOMS.get(env.LIVE_ROOMS.idFromName(deviceId));
+      await room.fetch("https://live.internal/publish", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          deviceId,
+          id: latest.id,
+          latitude: latest.latitude,
+          longitude: latest.longitude,
+          accuracyMeters: latest.accuracy_meters,
+          capturedAt: latest.captured_at
+        })
+      });
+    }
 
     return response(request, env, {
       accepted: statements.length,
