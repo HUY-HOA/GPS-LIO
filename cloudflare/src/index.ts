@@ -1267,7 +1267,11 @@ async function handleLocationRoutes(
     }
 
     if (statements.length === 0) return failure(request, env, "Không có điểm vị trí hợp lệ");
-    await env.DB.batch(statements);
+    const insertResults = await env.DB.batch(statements);
+    const insertedCount = insertResults.reduce(
+      (total, result) => total + Number(result.meta.changes || 0),
+      0
+    );
     await evaluateGeofenceTransitions(env, deviceId, accepted);
     const deviceStatus = await env.DB.prepare(
       "SELECT owner_user_id, name, offline_alert_at FROM devices WHERE id = ?"
@@ -1308,24 +1312,40 @@ async function handleLocationRoutes(
       "WHERE id = ? AND (offline_alert_at IS NOT NULL OR last_seen_at <= ?)"
     ).bind(now, deviceId, now - 60_000).run();
 
-    const latest = accepted[accepted.length - 1];
-    const room = env.LIVE_ROOMS.get(env.LIVE_ROOMS.idFromName(deviceId));
-    await room.fetch("https://live.internal/publish", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        deviceId,
-        id: latest.id,
-        latitude: latest.latitude,
-        longitude: latest.longitude,
-        accuracyMeters: latest.accuracyMeters ?? null,
-        capturedAt: latest.capturedAt
-      })
-    });
+    // Publish the newest point persisted on the server, not the last array item.
+    // Delayed/replayed batches can arrive out of order; broadcasting their last
+    // item directly could move live viewers back to an older location.
+    const latest = await env.DB.prepare(
+      "SELECT id, latitude, longitude, accuracy_meters, captured_at " +
+      "FROM locations WHERE device_id = ? " +
+      "ORDER BY captured_at DESC, id DESC LIMIT 1"
+    ).bind(deviceId).first<{
+      id: string;
+      latitude: number;
+      longitude: number;
+      accuracy_meters: number | null;
+      captured_at: number;
+    }>();
+
+    if (latest) {
+      const room = env.LIVE_ROOMS.get(env.LIVE_ROOMS.idFromName(deviceId));
+      await room.fetch("https://live.internal/publish", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          deviceId,
+          id: latest.id,
+          latitude: latest.latitude,
+          longitude: latest.longitude,
+          accuracyMeters: latest.accuracy_meters,
+          capturedAt: latest.captured_at
+        })
+      });
+    }
 
     return response(request, env, {
-      accepted: statements.length,
-      note: "Điểm trùng được bỏ qua theo mã vị trí duy nhất"
+      accepted: insertedCount,
+      note: "Chỉ tính điểm mới được ghi; điểm trùng được bỏ qua theo mã vị trí duy nhất"
     });
   }
 
