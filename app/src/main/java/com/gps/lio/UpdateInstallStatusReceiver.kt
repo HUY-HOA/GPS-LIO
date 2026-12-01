@@ -91,46 +91,7 @@ class UpdateInstallStatusReceiver : BroadcastReceiver() {
         message: String,
         target: Intent?
     ) {
-        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            manager.createNotificationChannel(
-                NotificationChannel(
-                    CHANNEL_ID,
-                    "Trạng thái cập nhật",
-                    NotificationManager.IMPORTANCE_HIGH
-                ).apply { description = "Thông báo kết quả cài đặt bản cập nhật ứng dụng." }
-            )
-        }
-
-        val targetIntent = target ?: launchIntent(context)
-        val pending = targetIntent?.let {
-            PendingIntent.getActivity(
-                context,
-                NOTIFICATION_ID,
-                it,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-        }
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(context, CHANNEL_ID)
-        } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(context)
-        }
-        builder
-            .setSmallIcon(android.R.drawable.stat_sys_download_done)
-            .setContentTitle(title)
-            .setContentText(message)
-            .setStyle(Notification.BigTextStyle().bigText(message))
-            .setAutoCancel(true)
-            .setContentIntent(pending)
-            .setPriority(Notification.PRIORITY_HIGH)
-        try {
-            manager.notify(NOTIFICATION_ID, builder.build())
-        } catch (error: SecurityException) {
-            // Android 13+ blocks notifications until POST_NOTIFICATIONS is granted.
-            android.util.Log.w("GPS-LIO-UPDATER", "Notification permission is not granted.", error)
-        }
+        // Update result is recorded by AppUpdateManager; no system alert is posted.
     }
 
     private companion object {
